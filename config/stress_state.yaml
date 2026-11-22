@@ -1,0 +1,115 @@
+# SHUT-IN — in-situ stress state for Utah FORGE 16A(78)-32 stimulation depth
+# Field units (psi/ft) with the original SI value kept for traceability (1 psi/ft = 22.6206 kPa/m).
+# Every value MUST carry `source` and `verification`. Never invent a value (see .kiro/steering/domain-physics.md).
+#
+# verification levels:
+#   verbatim  = number read verbatim from the cited text
+#   snippet   = number seen only in a search-result or catalog summary; re-check against the primary PDF
+#   derived   = computed here from other entries / project data (formula given)
+
+reference_depth:
+  tvd_ft: 8386            # 2556 m; slick-water stage depth
+  source: brisson_lecampion_2026
+  verification: snippet   # "around 2500 m TVD" is verbatim; 2556 m came only from a section summary
+  note: "Paper: 'around 2500 m (true vertical depth)'. Use per-event depth for stress at depth."
+
+gradients:
+  sv:
+    psi_per_ft: 1.132
+    kpa_per_m: 25.6
+    source: brisson_lecampion_2026   # who cite Moore et al. (2019b): integrated density log
+    verification: verbatim
+  shmin:
+    preferred_psi_per_ft: 0.752
+    range_psi_per_ft: [0.672, 0.831]
+    kpa_per_m: { preferred: 17.0, range: [15.2, 18.8] }
+    source: brisson_lecampion_2026   # who cite Xing et al. (2020): closure pressure, small frac tests, neighbouring vertical well
+    verification: verbatim
+  shmax:
+    range_psi_per_ft: [0.809, 1.061]
+    kpa_per_m: { range: [18.3, 24.0] }
+    preferred_psi_per_ft: null       # no preferred value in the source; "even more poorly constrained than shmin"
+    conditional_on: "shmin = 16.5 kPa/m (0.729 psi/ft); sensitivity dSH+/dSh ≈ 2.8, dSH-/dSh ≈ 1.4 (Kelley et al. 2024)"
+    source: brisson_lecampion_2026   # who cite Ye & Ghassemi (2024): drilling-induced tensile fractures in 16A and 16B
+    verification: verbatim
+  pore_pressure:
+    psi_per_ft: 0.411
+    kpa_per_m: 9.3
+    note: "hydrostatic from surface"
+    source: brisson_lecampion_2026
+    verification: verbatim
+
+orientation:
+  shmax_azimuth_deg_from_north_cw: 20       # N20°E
+  distribution: { type: truncated_normal, mean_deg: 20, std_deg: 10, min_deg: 5, max_deg: 30 }
+  source: brisson_lecampion_2026            # from drilling-induced tensile fractures
+  verification: verbatim
+  caution: "The paper defines its alpha_H angle anticlockwise from North in its model. Here N20°E is stored clockwise (geographic convention)."
+
+regime:
+  value: normal_faulting_likely
+  note: "Paper: normal faulting more likely, strike-slip possible. Core-based study suggests strike-slip only near the toe."
+  source: brisson_lecampion_2026
+  verification: verbatim
+
+friction:
+  mu_default: 0.6
+  mu_range: [0.51, 0.70]     # residual friction angles 32–48°
+  source: brisson_lecampion_2026   # who cite Iyare et al. (2025)
+  verification: verbatim           # range verbatim; 0.6 model value came only from a summary
+
+# ---- Validation target for our PCA fault-plane fit (Requirement 7) ----
+validation_targets:
+  microseismic_mean_plane:
+    strike_deg: 15      # N15°E
+    dip_deg: 80         # sub-vertical
+    stages: [2, 3]
+    source: brisson_lecampion_2026
+    verification: verbatim
+    note: "Our PCA planes on L2 events of Stages 2–3 should land near this. Report the angular difference in the UI/tests."
+
+# ---- σhmin scenarios: literature vs. our job-data ISIP (IMPORTANT) ----
+# Surface ISIP converted to bottomhole with 0.433 psi/ft at TVD 8,386 ft:
+#   Stage 1: 4,019 psi -> 7,650 psi BH -> 0.912 psi/ft  (job report FG 0.905)
+#   Stage 2: 3,918 psi -> 7,549 psi BH -> 0.900 psi/ft  (job report FG 0.90)
+# Literature shmin 0.752 psi/ft -> 6,302 psi BH  (expected surface ISIP ≈ 2,671 psi)
+# => ISIP-implied gradient is ~0.15 psi/ft (~1,300 psi) ABOVE the literature shmin.
+#    Possible reasons (not yet resolved): near-wellbore tortuosity/perf effects at shut-in, fractures not
+#    perpendicular to shmin (shear/mixed-mode opening), poroelastic/thermal stress changes, or ISIP picking.
+shmin_scenarios:
+  literature:
+    psi_per_ft: 0.752
+    source: brisson_lecampion_2026
+    verification: verbatim
+    default: true
+  isip_upper_bound:
+    psi_per_ft: 0.905
+    source: job_report_stage1
+    verification: derived
+    formula: "(ISIP_surface + 0.433*TVD) / TVD"
+    default: false
+    note: "Show as an alternative hypothesis; the UI must let users toggle and see slip tendency change."
+
+sources:
+  brisson_lecampion_2026:
+    citation: "Brisson, S., & Lecampion, B. (2026). Modeling Utah FORGE 2022 EGS Hydraulic Stimulations: Tensile Hydraulic Fractures versus Fluid-Induced Dilatant Shear Ruptures. arXiv:2604.17990 (CC BY 4.0)."
+    url: "https://arxiv.org/abs/2604.17990"
+    read: "HTML v1, Sec. 2.2–2.5 verbatim; later sections only summarised"
+  job_report_stage1:
+    citation: "StrataGen, '16A (78)-32 Stage 1 of 3 Summary' email, 17 Apr 2022, in DOE GDR submission 1379."
+    url: "https://gdr.openei.org/submissions/1379"
+  # Secondary sources: cross-check later (seen in search summaries only)
+  bunger_2022_core_study:
+    citation: "Utah FORGE Project 2439 (Pitt/Battelle): A Multi-Component Approach to Characterizing In-Situ Stress, GDR submission 1438."
+    url: "https://gdr.openei.org/submissions/1438"
+    snippet_values: "shmin 0.58–0.69 psi/ft (4 of 5 zones 0.66–0.69); sv 1.05–1.12; shmax 0.98–1.34 psi/ft"
+    verification: snippet
+  ye_ghassemi_2024:
+    citation: "Ye, Z., & Ghassemi, A. (2024). Stanford Geothermal Workshop: wellbore stress constraints for 16A(78)-32."
+    url: "https://pangea.stanford.edu/ERE/db/IGAstandard/record_detail.php?id=36480"
+    snippet_values: "SHmax 0.81–1.06 psi/ft (preferred method), 0.90–1.21 (alternative); azimuth N5E–N30E"
+    verification: snippet
+  xing_2020:
+    citation: "Xing, P., et al. (2020). In-Situ Stress Measurements at the Utah FORGE Site. Energies 13(21), 5842."
+    url: "https://www.mdpi.com/1996-1073/13/21/5842"
+    verification: "not read (HTTP 403); values used via Brisson & Lecampion 2026"

@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- SHUT-IN: raw data stays out of the repo (sources: DOE GDR 1379, 1558) ---
+# NOTE: never ignore .kiro/ (required by Kiroween rules)
+data/raw/
+Dataset/
+*.FPA
+*.mp4
