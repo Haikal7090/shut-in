@@ -23,6 +23,8 @@ so that the replay shows real pressure and rate.
    (default UTC−5) and record that offset in the output metadata.
 4. WHEN Stages 1–3 are ingested THEN max treating pressure and max slurry rate SHALL match
    6,135/54.8, 7,077/36.4 and 7,229/35.7 (psi/bpm) within 1 %.
+4a. The stage-matching check in criterion 4 SHALL be evaluated independently of the `v_inj_bbl`
+   derivation in criterion 5, and `v_inj_bbl` SHALL NOT be required to reconcile with that check.
 5. The system SHALL derive cumulative injected volume `v_inj_bbl` by integrating slurry rate over time.
 
 ### Requirement 2: Ingest the microseismic catalogue
@@ -30,13 +32,16 @@ so that the replay shows real pressure and rate.
 so that the 3D cloud and the statistics are trustworthy.
 
 #### Acceptance Criteria
-1. WHEN a GES catalogue `.xlsx` is ingested THEN the system SHALL locate the header row that starts
-   with `Source` and parse origin time (UTC), X/Y/depth (ft), Mw, cluster, quality, error and location method.
+1. WHEN a GES catalogue `.xlsx` is ingested THEN the system SHALL locate the table header row
+   whose trimmed cells start with `Source` followed by `Trig Date` (skipping the top glossary rows),
+   trim header whitespace, and parse origin time (UTC), X/Y/depth (ft), Mw (`MomMag`), cluster,
+   quality, error and location method (`Location`).
 2. The system SHALL map location methods to tiers: `L2 msmx` → verified, `Boot msmx` → low_confidence,
    `Unloc msmx` → unlocated, `L2 Check` → check_shot.
 3. WHEN Mw equals −20 THEN the system SHALL store magnitude as missing.
 4. The system SHALL exclude check shots from all seismic statistics, and exclude unlocated events from 3D views.
-5. WHEN all three stages are ingested THEN the event counts SHALL be 5,264, 6,732 and 24,645.
+5. WHEN all three stages are ingested THEN the total ingested row counts (including check shots,
+   prior to the exclusion in criterion 4) SHALL be 5,264, 6,732 and 24,645.
 
 ### Requirement 3: Time alignment validation
 **User Story:** As a developer, I want to verify that pumping and seismic clocks line up,
@@ -65,6 +70,9 @@ so that I can see how pumping and seismicity interact.
 5. The scrubber SHALL show key-moment markers: breakdown, max pressure, shut-in, largest event,
    and traffic-light changes.
 6. Replay SHALL continue after shut-in for at least 4 h of data time, so that trailing seismicity is visible.
+6a. WHEN the replay clock advances past the end of the `.FPA` recording (which stops 13–34 min after
+   shut-in) THEN the system SHALL set `q_slurry_bpm` to `0`, store `p_treat_psi` and `p_line_psi` as
+   missing (`null`), and continue advancing the seismic replay without error.
 
 ### Requirement 5: Traffic light
 **User Story:** As an operator, I want a clear risk state, so that I know when to act.
@@ -96,8 +104,12 @@ so that slip analysis is grounded in observed data, not assumed faults.
 1. The system SHALL fit a plane to each cluster with ≥ 30 verified events using PCA, and return
    strike, dip (right-hand rule), centroid, n_events and a planarity measure.
 2. Property: the returned normal vector SHALL be unit length, and dip SHALL lie in [0°, 90°].
-3. Property: for synthetic points sampled on a known plane plus small noise, the fitted strike/dip
-   SHALL be within 5° of the truth.
+3. Property: for synthetic points sampled on a known plane with dip in [15°, 80°] plus small noise,
+   the fitted strike SHALL be within 5° of the known strike (accounting for 360° wrap-around).
+3a. Property: for the same synthetic points (dip in [15°, 80°]), the fitted dip SHALL be within 5°
+   of the known dip.
+3b. The synthetic plane test SHALL pass only WHEN both the fitted strike (criterion 3) and the fitted
+   dip (criterion 3a) are within 5° of the known plane; matching only one SHALL fail the test.
 4. The 3D view SHALL draw each fitted plane as a translucent patch.
 5. The system SHALL report the angular difference between the fitted Stage 2–3 planes and the published
    mean plane (strike N15°E, dip 80°; Brisson & Lecampion 2026) as a validation metric.
@@ -118,6 +130,9 @@ changes, so that I can see how close a fault is to slipping.
    `τ / (σn − p)`, ΔCFS relative to the pre-job pressure, and the inputs used.
 4. Property: slip tendency SHALL be non-decreasing as pore pressure increases (fixed stresses, σn' > 0).
 5. WHILE replaying THEN the UI SHALL show the current slip tendency of each plane versus μ.
+5a. WHEN surface treating pressure is missing after `.FPA` recording ends during shut-in THEN the
+   system SHALL evaluate slip tendency using the last recorded shut-in pressure as an upper bound
+   (and pre-job hydrostatic pore pressure as a lower bound) and label the post-telemetry state in the UI.
 
 ### Requirement 9: The Medium (AI copilot)
 **User Story:** As an operator, I want a copilot that explains what is happening and what to do,
@@ -141,20 +156,38 @@ so that I can evaluate it end to end.
 
 #### Acceptance Criteria
 1. The app SHALL load at a public URL with no login and open on Stage 3, paused at a pre-set demo start.
-2. A "data provenance" panel SHALL list the datasets (GDR 1379, GDR 1558 with authors), the clock
-   offset, and the stress-value sources.
+2. WHERE the "data provenance" panel is present, the panel SHALL list the datasets (GDR 1379, GDR 1558
+   with authors).
+2a. WHERE the "data provenance" panel is present, the panel SHALL list the clock offset.
+2b. WHERE the "data provenance" panel is present, the panel SHALL list the stress-value sources.
+2c. Criteria 2, 2a and 2b are conditional on the panel's presence and SHALL NOT by themselves require
+   the panel to exist (the panel itself is required by Requirement 3, criterion 3).
 3. The UI SHALL follow `design-system.md` (tokens, components, reduced motion, no color-only states).
 4. The repository SHALL contain `/.kiro`, an MIT `LICENSE`, and a README with run instructions.
 
 ## Stretch requirements (P2 / P3)
 
-### Requirement 11 (P2): FORECAST what-if
+### Requirement 11: FORECAST what-if (P2)
+**User Story:** As an engineer, I want to ask what happens if I pump more, so that I can judge
+the seismic risk before acting.
+
+#### Acceptance Criteria
 1. The system SHALL estimate the seismogenic index Σ and b from data up to the replay clock.
 2. WHEN given an additional volume and rate THEN the system SHALL return the expected N(≥M) and
    P(M ≥ m) for user-selected m, plus the parameters used.
 3. After shut-in, the system SHALL fit an Omori decay and forecast the remaining event rate.
 4. Property: expected N(≥M) SHALL be non-decreasing in added volume, and non-increasing in M.
 
-### Requirement 12 (P3): DEBRIEF
+### Requirement 12: DEBRIEF (P3)
+**User Story:** As a regulator or stakeholder, I want an annotated timeline and a post-job report,
+so that I get a clear account of the job.
+
+#### Acceptance Criteria
 1. The system SHALL build an annotated timeline of key moments per stage.
-2. The Medium SHALL draft a post-job report (Markdown/PDF) in which every number cites its tool.
+2. The Medium SHALL draft a post-job report in Markdown or PDF (`report_drafted`).
+2a. WHEN a report has been drafted, THEN the system SHALL validate that the report format is valid
+   (`report_format_valid`).
+2b. The system SHALL cite the producing tool for every number in the drafted report
+   (`every_number_cites_tool`).
+2c. Requirement 12 criterion 2 SHALL be satisfied only WHEN `report_drafted` AND `report_format_valid`
+   AND `every_number_cites_tool` are all true; citing tools alone SHALL NOT be sufficient.
