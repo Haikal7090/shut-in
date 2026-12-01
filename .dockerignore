@@ -1,0 +1,24 @@
+# Build context for api/Dockerfile (`docker build -f api/Dockerfile .` from the repository root).
+#
+# Allow-list: exclude everything, then re-include only what the image copies. This keeps out
+# .git, .venv, node_modules, web/, .hypothesis, .pytest_cache, every tests/ folder, egg-info and
+# build folders, local .env files, and raw data (Dataset/, data/raw/, *.FPA) wherever it sits.
+*
+
+!LICENSE
+!config/
+!data/README.md
+!data/processed/
+
+!core/pyproject.toml
+!core/shutin_core/
+!mcp_server/pyproject.toml
+!mcp_server/shutin_mcp/
+!agent/pyproject.toml
+!agent/shutin_agent/
+!api/pyproject.toml
+!api/shutin_api/
+
+# Never send bytecode caches, even from inside the re-included folders.
+**/__pycache__
+**/*.py[cod]

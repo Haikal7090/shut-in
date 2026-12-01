@@ -1,0 +1,23 @@
+{
+  "format_version": 1,
+  "stage": 2,
+  "ingest_meta": {
+    "source": "GDR 1379 .FPA Stage 2",
+    "clock_offset_h": -5.0,
+    "start_local": "2022-04-19T07:50:16",
+    "n_rows": 12311
+  },
+  "n_ingested": 6732,
+  "alignment": {
+    "offset_h": -5.0,
+    "n_pre_start_30min": 0,
+    "n_post_start_30min": 640,
+    "pre_start_ratio": 0.0,
+    "passed": true
+  },
+  "trajectory_source": "check_shot_fallback",
+  "datasets": [
+    "DOE GDR submission 1379: Utah FORGE well 16A(78)-32 stimulation pumping telemetry, April 2022 (Liberty Oilfield Services .FPA files). CC-BY.",
+    "DOE GDR submission 1558: Utah FORGE well 16A(78)-32 April 2022 stimulation, final microseismic catalogue (Dyer, Karvounis & Bethmann, Geo-Energie Suisse). CC-BY."
+  ]
+}

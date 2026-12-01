@@ -1,0 +1,17 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "no-llm-math-guard",
+      "description": "Ensure The Medium agent and MCP tools never compute or hardcode physics numbers, and verify citation traceability tests pass.",
+      "enabled": true,
+      "trigger": "PostFileSave",
+      "matcher": "(^|[\\\\/])(agent|mcp_server)[\\\\/].*\\.py$",
+      "timeout": 90,
+      "action": {
+        "type": "agent",
+        "prompt": "Verify that the saved agent/MCP code introduces no physics arithmetic or hardcoded engineering numbers (every number shown to operators must come from an MCP ToolCitation), then run .\\.venv\\Scripts\\pytest.exe agent/tests -q."
+      }
+    }
+  ]
+}

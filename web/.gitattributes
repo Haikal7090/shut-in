@@ -1,0 +1,5 @@
+# Generated API contract (`npm run gen:types`). `npm run check:types` and
+# `api/scripts/export_openapi.py --check` compare bytes, so keep LF in the working tree even
+# with core.autocrlf=true on Windows.
+openapi.json        text eol=lf linguist-generated=true
+src/types/api.d.ts  text eol=lf linguist-generated=true

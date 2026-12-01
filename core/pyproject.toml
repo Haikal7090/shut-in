@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shutin-core"
+dynamic = ["version"]
+description = "SHUT-IN deterministic physics and statistics core (Utah FORGE 16A(78)-32 stimulation replay)."
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "SHUT-IN team" }]
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scipy>=1.11",
+    "pydantic>=2",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+# Offline ingest of raw GDR files (.xlsx catalogue) and processed Parquet slices.
+ingest = [
+    "openpyxl>=3.1",
+    "pyarrow>=14",
+]
+dev = [
+    "pytest>=8",
+    "hypothesis>=6.100",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "shutin_core.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["shutin_core*"]
+
+[tool.pytest.ini_options]
+# Run from the repo root with `pytest core/tests` or from `core/` with `pytest`.
+# `pythonpath` puts `core/` on sys.path so tests can `from tests.strategies import ...`.
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--strict-markers"
+# The combined backend run (`pytest core/tests api/tests mcp_server/tests agent/tests`) picks up
+# this file, so it also configures pytest-asyncio for the api/agent async tests (marked explicitly
+# with @pytest.mark.asyncio). Setting the loop scope silences its "unset" deprecation warning.
+asyncio_default_fixture_loop_scope = "function"

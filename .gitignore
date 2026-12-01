@@ -228,3 +228,8 @@ data/raw/
 Dataset/
 *.FPA
 *.mp4
+
+# --- SHUT-IN: frontend (web/) ---
+# web/dist/ is already covered by `dist/` above; `.env` is covered too (commit `.env.example` only).
+node_modules/
+*.tsbuildinfo

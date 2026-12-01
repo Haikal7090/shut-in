@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "shutin": {
+      "command": ".venv/Scripts/python.exe",
+      "args": ["-m", "shutin_mcp"],
+      "env": {
+        "SHUTIN_DATA_DIR": "data/processed"
+      },
+      "disabled": false,
+      "autoApprove": [
+        "get_replay_state",
+        "get_seismicity",
+        "get_fault_planes",
+        "assess_slip"
+      ]
+    }
+  }
+}

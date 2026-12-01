@@ -1,0 +1,17 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "physics-pbt-guard",
+      "description": "Run core unit, integration, and Hypothesis property-based tests whenever shutin_core physics or statistics modules are saved.",
+      "enabled": true,
+      "trigger": "PostFileSave",
+      "matcher": "(^|[\\\\/])core[\\\\/]shutin_core[\\\\/].*\\.py$",
+      "timeout": 120,
+      "action": {
+        "type": "command",
+        "command": ".venv\\Scripts\\pytest.exe core/tests -q"
+      }
+    }
+  ]
+}

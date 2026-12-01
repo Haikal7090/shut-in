@@ -1,0 +1,68 @@
+# SHUT-IN application settings (everything except the stress state).
+# Stress values live in config/stress_state.yaml, each with a source. Do not put stress values here.
+# Loaded by shutin_core.config.load_app_config into schemas.AppConfig.
+# Units are in the key names (_h, _min, _s, _mw, _bpm, _psi, _ppg, _deg).
+
+# ---- Source-clock conversion (Requirement 1.3) ----
+clock:
+  # Timezone offset of the Liberty .FPA clock: UTC-5.
+  # Standard convention: t_utc = t_local - offset = t_local - (-5 h) = t_local + 5 h.
+  # The hour-level offset is checked by the clock-alignment validation (Requirement 3).
+  # The minute-level offset is NOT verified yet.
+  pumping_clock_offset_h: -5.0
+
+# ---- Traffic light (Requirement 5.1) ----
+# TRAINING / CALIBRATION THRESHOLDS, NOT REGULATORY LIMITS. The UI must label them this way.
+# Level = max Mw of events in the trailing window ending at the replay clock:
+#   green Mw < yellow_mw, yellow yellow_mw <= Mw < red_mw, red Mw >= red_mw.
+traffic_light:
+  yellow_mw: 0.5
+  red_mw: 1.0
+  window_minutes: 30.0
+  # Low-confidence (Boot msmx) events count toward the light; alerts flag the triggering tier.
+  include_low_confidence: true
+
+# ---- Clock-alignment validation (Requirements 3.1, 3.2) ----
+# Counts located events in the window before vs. after downhole pump start.
+# Passes when n_post > 0 and n_pre / max(1, n_post) <= pre_start_ratio_max.
+alignment:
+  window_minutes: 30.0
+  pre_start_ratio_max: 0.1
+  # Downhole pump start = first frame with rate > min_pump_rate_bpm AND treating pressure > min_pump_pressure_psi,
+  # so zero-pressure surface line priming (Stage 2, minutes 0-40) is not taken as injection start.
+  min_pump_rate_bpm: 1.0
+  min_pump_pressure_psi: 500.0
+
+# ---- Bottomhole pressure: p_bh = p_surface + 0.052 * rho_ppg * TVD_ft - p_friction ----
+pressure:
+  rho_ppg: 8.4            # fresh water / slickwater
+  p_friction_psi: 0.0     # default 0 during shut-in
+
+# ---- The Medium (Requirements 9.2, 9.4) ----
+medium:
+  # The LLM call is abandoned after this many seconds; the rule-based fallback posts the alert instead.
+  llm_timeout_s: 4.0
+  # TRAINING SETTING: a slip_threshold alert fires when a plane's slip tendency Ts >= fraction * mu.
+  slip_alert_fraction_of_mu: 0.8
+  # LLM provider is not decided yet. "none" = rule-based fallback only.
+  llm_provider: "none"
+
+# ---- Demo opening state (Requirement 10.1) ----
+demo:
+  default_stage: 3
+  # Paused demo start per stage, in minutes relative to that stage's detected shut-in
+  # (negative = before shut-in). The UTC timestamp is computed in the stage bundle, never hand-typed.
+  # Stage 3 uses -25 min: the shut-in rule ("last transition of rate to zero") places Stage 3 shut-in
+  # at 16:16:17 UTC because a ~3.5 bpm tail follows the end of main pumping at 15:55:06 UTC.
+  # -25 min opens the demo at ~15:51 UTC, while main pumping is still running.
+  start_rel_shut_in_min:
+    1: -15.0
+    2: -15.0
+    3: -25.0
+
+# ---- Validation metrics (Requirement 7.5) ----
+validation:
+  # Max acute angle between plane normals of a fitted Stage 2-3 plane and the published mean plane
+  # (strike N15E, dip 80; Brisson & Lecampion 2026, held in stress_state.yaml validation_targets).
+  # Checked on FORGE L2 data: main clouds about 18.6-19.3 deg, sub-clusters 1.1-27.1 deg.
+  plane_tolerance_deg: 30.0

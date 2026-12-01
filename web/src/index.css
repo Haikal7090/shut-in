@@ -1,0 +1,110 @@
+/*
+ * SHUT-IN design tokens and global styles.
+ *
+ * Source of truth for the values: .kiro/steering/design-system.md ("séance control room").
+ * src/theme/tokens.test.ts fails if this file, src/theme/tokens.ts and the steering table drift apart.
+ *
+ * Tailwind CSS v4 (CSS-first). Each token is a plain CSS variable on :root (usable as
+ * `var(--ecto)` or the v4 arbitrary shorthand `bg-(--ecto)`), and `@theme inline` maps it to a named
+ * Tailwind color, so `bg-surface`, `text-text-muted`, `border-border`, `fill-ecto`, `bg-tl-red/20` work.
+ * The default Tailwind palette is removed (`--color-*: initial`) so only design-system colors exist.
+ */
+@import "tailwindcss";
+
+:root {
+  --bg: #0B0B10;
+  --surface: #15151D;
+  --surface-2: #1E1E29;
+  --border: #2A2A38;
+  --text: #E8E6F0;
+  --text-muted: #9A97AD;
+  --ecto: #7CFFB2;
+  --ecto-dim: #3C7A5A;
+  --tl-green: #3DDC84;
+  --tl-yellow: #FFC94D;
+  --tl-red: #FF4D5E;
+  --pressure: #8AB4FF;
+  --rate: #C792EA;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-ecto: var(--ecto);
+  --color-ecto-dim: var(--ecto-dim);
+  --color-tl-green: var(--tl-green);
+  --color-tl-yellow: var(--tl-yellow);
+  --color-tl-red: var(--tl-red);
+  --color-pressure: var(--pressure);
+  --color-rate: var(--rate);
+}
+
+/*
+ * Typography. Fonts are self-hosted through @fontsource (imported in src/main.tsx), so the static
+ * build needs no external CDN.
+ * - font-sans: Inter, for all UI text.
+ * - font-mono: JetBrains Mono, for numbers and units (use the `num` utility for tabular figures).
+ * - font-display: Cinzel, only for the "SHUT-IN" wordmark and title cards, never for data.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-display: "Cinzel", "Inter", ui-serif, Georgia, serif;
+}
+
+/* Numbers: monospace with tabular figures, so digits never shift while the replay runs. */
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ecto);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * prefers-reduced-motion: no pulsing, no glow animation, instant transitions (design-system.md,
+ * principle 4). JavaScript-driven effects (for example the Plotly glow) read the same preference
+ * through usePrefersReducedMotion().
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shutin-mcp"
+dynamic = ["version"]
+description = "SHUT-IN MCP server: shutin_core tools for The Medium and for Kiro at development time."
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "SHUT-IN team" }]
+dependencies = [
+    # Official MCP Python SDK. 1.10 added structured tool output (Pydantic return types become
+    # the tool output schema). 2.0 renamed FastMCP to MCPServer, so stay on the 1.x line.
+    "mcp>=1.10,<2",
+    # Local package (core/), installed editable: `pip install -e "core[ingest]"`.
+    "shutin-core[ingest]",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+]
+
+[project.scripts]
+shutin-mcp = "shutin_mcp.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "shutin_mcp.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["shutin_mcp*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"

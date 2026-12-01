@@ -1,0 +1,17 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "openapi-types-sync",
+      "description": "Regenerate web/openapi.json and web/src/types/api.d.ts whenever Pydantic schemas or FastAPI routes change.",
+      "enabled": true,
+      "trigger": "PostFileSave",
+      "matcher": "(^|[\\\\/])(core[\\\\/]shutin_core[\\\\/]schemas\\.py|api[\\\\/]shutin_api[\\\\/]routes[\\\\/].*\\.py)$",
+      "timeout": 60,
+      "action": {
+        "type": "command",
+        "command": "npm.cmd --prefix web run gen:types"
+      }
+    }
+  ]
+}

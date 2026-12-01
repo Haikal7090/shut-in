@@ -1,0 +1,2631 @@
+{
+  "components": {
+    "schemas": {
+      "AlertDetectRequest": {
+        "description": "``POST /alerts/detect``: alert triggers over the replay interval ``(t_prev_utc, t_utc]``.\n\nEvery traffic-light change inside the interval is reported; slip tendency is compared at the\ntwo interval ends (``shutin_core.alerts.triggers_in_interval``). ``t_prev_utc`` must not be\nafter ``t_utc``, and the interval is at most :data:`ALERT_DETECT_MAX_INTERVAL_H` hours.",
+        "properties": {
+          "mu": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.3,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mu"
+          },
+          "scenario": {
+            "default": "literature",
+            "enum": [
+              "literature",
+              "isip_upper_bound"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "t_prev_utc": {
+            "format": "date-time",
+            "title": "T Prev Utc",
+            "type": "string"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "t_prev_utc",
+          "t_utc"
+        ],
+        "title": "AlertDetectRequest",
+        "type": "object"
+      },
+      "AlertTrigger": {
+        "properties": {
+          "detail": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Detail",
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "tl_change",
+              "slip_threshold"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "stage": {
+            "default": 3,
+            "title": "Stage",
+            "type": "integer"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "t_utc",
+          "detail"
+        ],
+        "title": "AlertTrigger",
+        "type": "object"
+      },
+      "AlignmentResult": {
+        "properties": {
+          "n_post_start_30min": {
+            "title": "N Post Start 30Min",
+            "type": "integer"
+          },
+          "n_pre_start_30min": {
+            "title": "N Pre Start 30Min",
+            "type": "integer"
+          },
+          "offset_h": {
+            "title": "Offset H",
+            "type": "number"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "boolean"
+          },
+          "pre_start_ratio": {
+            "title": "Pre Start Ratio",
+            "type": "number"
+          }
+        },
+        "required": [
+          "offset_h",
+          "n_pre_start_30min",
+          "n_post_start_30min",
+          "pre_start_ratio",
+          "passed"
+        ],
+        "title": "AlignmentResult",
+        "type": "object"
+      },
+      "BValueResult": {
+        "properties": {
+          "b": {
+            "title": "B",
+            "type": "number"
+          },
+          "b_ci_high": {
+            "title": "B Ci High",
+            "type": "number"
+          },
+          "b_ci_low": {
+            "title": "B Ci Low",
+            "type": "number"
+          },
+          "b_std": {
+            "title": "B Std",
+            "type": "number"
+          },
+          "mc": {
+            "title": "Mc",
+            "type": "number"
+          },
+          "n_above_mc": {
+            "title": "N Above Mc",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "b",
+          "mc",
+          "n_above_mc",
+          "b_std",
+          "b_ci_low",
+          "b_ci_high"
+        ],
+        "title": "BValueResult",
+        "type": "object"
+      },
+      "ErrorBody": {
+        "description": "Body of every error response. Never contains file-system paths or raw source data.",
+        "properties": {
+          "error": {
+            "enum": [
+              "validation_error",
+              "not_found",
+              "method_not_allowed",
+              "invalid_request",
+              "stress_config_error",
+              "data_error",
+              "service_unavailable",
+              "http_error",
+              "internal_error"
+            ],
+            "title": "Error",
+            "type": "string"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldError"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message",
+          "request_id"
+        ],
+        "title": "ErrorBody",
+        "type": "object"
+      },
+      "FaultPlane": {
+        "properties": {
+          "centroid_ft": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Centroid Ft",
+            "type": "array"
+          },
+          "cluster_id": {
+            "title": "Cluster Id",
+            "type": "string"
+          },
+          "dip_deg": {
+            "title": "Dip Deg",
+            "type": "number"
+          },
+          "n_events": {
+            "title": "N Events",
+            "type": "integer"
+          },
+          "normal": {
+            "maxItems": 3,
+            "minItems": 3,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Normal",
+            "type": "array"
+          },
+          "planarity": {
+            "title": "Planarity",
+            "type": "number"
+          },
+          "plane_id": {
+            "title": "Plane Id",
+            "type": "string"
+          },
+          "strike_deg": {
+            "title": "Strike Deg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "plane_id",
+          "cluster_id",
+          "strike_deg",
+          "dip_deg",
+          "normal",
+          "centroid_ft",
+          "n_events",
+          "planarity"
+        ],
+        "title": "FaultPlane",
+        "type": "object"
+      },
+      "FaultPlanesResponse": {
+        "description": "``GET /fault-planes``: a stage's fitted planes and their angle to the published plane.",
+        "properties": {
+          "angle_to_reference_deg": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Angle To Reference Deg",
+            "type": "object"
+          },
+          "plane_tolerance_deg": {
+            "title": "Plane Tolerance Deg",
+            "type": "number"
+          },
+          "planes": {
+            "items": {
+              "$ref": "#/components/schemas/FaultPlane"
+            },
+            "title": "Planes",
+            "type": "array"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/ReferencePlane"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "within_tolerance": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Within Tolerance",
+            "type": "object"
+          }
+        },
+        "required": [
+          "stage",
+          "planes",
+          "reference",
+          "angle_to_reference_deg",
+          "within_tolerance",
+          "plane_tolerance_deg"
+        ],
+        "title": "FaultPlanesResponse",
+        "type": "object"
+      },
+      "FieldError": {
+        "description": "One invalid request field.",
+        "properties": {
+          "field": {
+            "title": "Field",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "message"
+        ],
+        "title": "FieldError",
+        "type": "object"
+      },
+      "HealthResponse": {
+        "description": "``GET /health``: whether stage data is loaded. Carries no physics values.",
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "enum": [
+                  "validation_error",
+                  "not_found",
+                  "method_not_allowed",
+                  "invalid_request",
+                  "stress_config_error",
+                  "data_error",
+                  "service_unavailable",
+                  "http_error",
+                  "internal_error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "stages": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "starting",
+              "degraded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "stages"
+        ],
+        "title": "HealthResponse",
+        "type": "object"
+      },
+      "InsufficientData": {
+        "properties": {
+          "n_above_mc": {
+            "title": "N Above Mc",
+            "type": "integer"
+          },
+          "reason": {
+            "const": "insufficient_data",
+            "default": "insufficient_data",
+            "title": "Reason",
+            "type": "string"
+          },
+          "required": {
+            "default": 50,
+            "title": "Required",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "n_above_mc"
+        ],
+        "title": "InsufficientData",
+        "type": "object"
+      },
+      "KeyMoment": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "breakdown",
+              "max_pressure",
+              "shut_in",
+              "largest_event",
+              "tl_change"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t_utc",
+          "kind",
+          "label"
+        ],
+        "title": "KeyMoment",
+        "type": "object"
+      },
+      "MediumMessage": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "source": {
+            "enum": [
+              "llm",
+              "fallback"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t_utc",
+          "severity",
+          "text",
+          "citations",
+          "source"
+        ],
+        "title": "MediumMessage",
+        "type": "object"
+      },
+      "MediumQuestionRequest": {
+        "properties": {
+          "question": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          },
+          "scenario": {
+            "default": "literature",
+            "enum": [
+              "literature",
+              "isip_upper_bound"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "t_utc",
+          "question"
+        ],
+        "title": "MediumQuestionRequest",
+        "type": "object"
+      },
+      "ProvenanceInfo": {
+        "properties": {
+          "alignment": {
+            "$ref": "#/components/schemas/AlignmentResult"
+          },
+          "clock_offset_h": {
+            "title": "Clock Offset H",
+            "type": "number"
+          },
+          "datasets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Datasets",
+            "type": "array"
+          },
+          "stress_sources": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Stress Sources",
+            "type": "object"
+          }
+        },
+        "required": [
+          "datasets",
+          "clock_offset_h",
+          "stress_sources",
+          "alignment"
+        ],
+        "title": "ProvenanceInfo",
+        "type": "object"
+      },
+      "QualityTier": {
+        "description": "Location-quality tier of a catalogue event, mapped from the GES ``Location`` column.",
+        "enum": [
+          "verified",
+          "low_confidence",
+          "unlocated",
+          "check_shot"
+        ],
+        "title": "QualityTier",
+        "type": "string"
+      },
+      "ReferencePlane": {
+        "description": "Published plane the fitted fault planes are compared with (Req 7.5).",
+        "properties": {
+          "dip_deg": {
+            "title": "Dip Deg",
+            "type": "number"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "strike_deg": {
+            "title": "Strike Deg",
+            "type": "number"
+          }
+        },
+        "required": [
+          "strike_deg",
+          "dip_deg",
+          "source"
+        ],
+        "title": "ReferencePlane",
+        "type": "object"
+      },
+      "ReplayState": {
+        "properties": {
+          "frame": {
+            "$ref": "#/components/schemas/TelemetryFrame"
+          },
+          "n_visible": {
+            "title": "N Visible",
+            "type": "integer"
+          },
+          "post_telemetry": {
+            "title": "Post Telemetry",
+            "type": "boolean"
+          },
+          "recent_events": {
+            "items": {
+              "$ref": "#/components/schemas/SeismicEvent"
+            },
+            "title": "Recent Events",
+            "type": "array"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          },
+          "traffic_light": {
+            "$ref": "#/components/schemas/TrafficLightState"
+          }
+        },
+        "required": [
+          "t_utc",
+          "frame",
+          "traffic_light",
+          "recent_events",
+          "n_visible",
+          "post_telemetry"
+        ],
+        "title": "ReplayState",
+        "type": "object"
+      },
+      "SeismicEvent": {
+        "properties": {
+          "cluster_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster Id"
+          },
+          "depth_tvd_ft": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depth Tvd Ft"
+          },
+          "error_ft": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Ft"
+          },
+          "location_method": {
+            "title": "Location Method",
+            "type": "string"
+          },
+          "mw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mw"
+          },
+          "origin_utc": {
+            "format": "date-time",
+            "title": "Origin Utc",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualityTier"
+          },
+          "x_ft": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X Ft"
+          },
+          "y_ft": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y Ft"
+          }
+        },
+        "required": [
+          "origin_utc",
+          "x_ft",
+          "y_ft",
+          "depth_tvd_ft",
+          "mw",
+          "cluster_id",
+          "quality",
+          "error_ft",
+          "location_method"
+        ],
+        "title": "SeismicEvent",
+        "type": "object"
+      },
+      "SeismicStats": {
+        "properties": {
+          "b": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BValueResult"
+              },
+              {
+                "$ref": "#/components/schemas/InsufficientData"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "mc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mc"
+          },
+          "mw_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mw Max"
+          }
+        },
+        "required": [
+          "count",
+          "mw_max",
+          "mc",
+          "b"
+        ],
+        "title": "SeismicStats",
+        "type": "object"
+      },
+      "SeismicityResponse": {
+        "description": "``GET /seismicity``: statistics or the event list of one stage over a closed time window.\n\nThe window holds the events with ``t_from_utc <= origin_utc <= t_to_utc``, check shots\nexcluded, at ``min_quality`` or better (``shutin_core.seismic_stats.window_events``).\n``mode == \"stats\"`` fills ``stats`` and leaves ``events`` null; ``mode == \"events\"`` fills\n``events`` and leaves ``stats`` null.",
+        "properties": {
+          "events": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SeismicEvent"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          },
+          "min_quality": {
+            "anyOf": [
+              {
+                "enum": [
+                  "verified",
+                  "low_confidence",
+                  "unlocated"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Quality"
+          },
+          "mode": {
+            "enum": [
+              "stats",
+              "events"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "n_matched": {
+            "title": "N Matched",
+            "type": "integer"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeismicStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "t_from_utc": {
+            "format": "date-time",
+            "title": "T From Utc",
+            "type": "string"
+          },
+          "t_to_utc": {
+            "format": "date-time",
+            "title": "T To Utc",
+            "type": "string"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stage",
+          "t_from_utc",
+          "t_to_utc",
+          "min_quality",
+          "mode",
+          "n_matched",
+          "stats",
+          "events",
+          "truncated"
+        ],
+        "title": "SeismicityResponse",
+        "type": "object"
+      },
+      "Severity": {
+        "enum": [
+          "info",
+          "warning",
+          "critical"
+        ],
+        "title": "Severity",
+        "type": "string"
+      },
+      "SlipAssessment": {
+        "properties": {
+          "dcfs_psi": {
+            "title": "Dcfs Psi",
+            "type": "number"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Inputs",
+            "type": "object"
+          },
+          "mu": {
+            "title": "Mu",
+            "type": "number"
+          },
+          "p_pore_psi": {
+            "title": "P Pore Psi",
+            "type": "number"
+          },
+          "p_ref_psi": {
+            "title": "P Ref Psi",
+            "type": "number"
+          },
+          "plane_id": {
+            "title": "Plane Id",
+            "type": "string"
+          },
+          "post_telemetry": {
+            "default": false,
+            "title": "Post Telemetry",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "scenario": {
+            "enum": [
+              "literature",
+              "isip_upper_bound"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          },
+          "sources": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "object"
+          },
+          "ts_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ts Max"
+          },
+          "ts_mid": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ts Mid"
+          },
+          "ts_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ts Min"
+          }
+        },
+        "required": [
+          "plane_id",
+          "scenario",
+          "mu",
+          "p_pore_psi",
+          "ts_min",
+          "ts_mid",
+          "ts_max",
+          "dcfs_psi",
+          "p_ref_psi",
+          "inputs",
+          "sources"
+        ],
+        "title": "SlipAssessment",
+        "type": "object"
+      },
+      "SlipRequest": {
+        "description": "``POST /slip``: slip tendency and ΔCFS on one fitted plane at a given bottomhole pressure.\n\n``stage`` is required because plane ids (``Fault-0``, ``Fault-1``, ...) repeat across stages.",
+        "properties": {
+          "mu": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.3,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mu"
+          },
+          "p_bh_psi": {
+            "maximum": 15000.0,
+            "minimum": 0.0,
+            "title": "P Bh Psi",
+            "type": "number"
+          },
+          "plane_id": {
+            "title": "Plane Id",
+            "type": "string"
+          },
+          "scenario": {
+            "default": "literature",
+            "enum": [
+              "literature",
+              "isip_upper_bound"
+            ],
+            "title": "Scenario",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stage",
+          "plane_id",
+          "p_bh_psi"
+        ],
+        "title": "SlipRequest",
+        "type": "object"
+      },
+      "StageBundle": {
+        "properties": {
+          "events_3d": {
+            "items": {
+              "$ref": "#/components/schemas/SeismicEvent"
+            },
+            "title": "Events 3D",
+            "type": "array"
+          },
+          "fault_planes": {
+            "items": {
+              "$ref": "#/components/schemas/FaultPlane"
+            },
+            "title": "Fault Planes",
+            "type": "array"
+          },
+          "key_moments": {
+            "items": {
+              "$ref": "#/components/schemas/KeyMoment"
+            },
+            "title": "Key Moments",
+            "type": "array"
+          },
+          "last_recorded_shutin_p_psi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Recorded Shutin P Psi"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "t_demo_start_utc": {
+            "format": "date-time",
+            "title": "T Demo Start Utc",
+            "type": "string"
+          },
+          "t_end_utc": {
+            "format": "date-time",
+            "title": "T End Utc",
+            "type": "string"
+          },
+          "t_start_utc": {
+            "format": "date-time",
+            "title": "T Start Utc",
+            "type": "string"
+          },
+          "telemetry": {
+            "items": {
+              "$ref": "#/components/schemas/TelemetryFrame"
+            },
+            "title": "Telemetry",
+            "type": "array"
+          },
+          "trajectory_source": {
+            "title": "Trajectory Source",
+            "type": "string"
+          },
+          "well_trajectory": {
+            "items": {
+              "$ref": "#/components/schemas/WellTrajectoryPoint"
+            },
+            "title": "Well Trajectory",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stage",
+          "t_start_utc",
+          "t_end_utc",
+          "t_demo_start_utc",
+          "last_recorded_shutin_p_psi",
+          "telemetry",
+          "events_3d",
+          "key_moments",
+          "fault_planes",
+          "well_trajectory",
+          "trajectory_source"
+        ],
+        "title": "StageBundle",
+        "type": "object"
+      },
+      "StageSummary": {
+        "description": "One loaded stage in ``GET /stages``: its replay window and the coverage of each data source.",
+        "properties": {
+          "catalogue_end_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalogue End Utc"
+          },
+          "catalogue_start_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalogue Start Utc"
+          },
+          "n_ingested": {
+            "title": "N Ingested",
+            "type": "integer"
+          },
+          "n_replay_events": {
+            "title": "N Replay Events",
+            "type": "integer"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "t_demo_start_utc": {
+            "format": "date-time",
+            "title": "T Demo Start Utc",
+            "type": "string"
+          },
+          "t_end_utc": {
+            "format": "date-time",
+            "title": "T End Utc",
+            "type": "string"
+          },
+          "t_start_utc": {
+            "format": "date-time",
+            "title": "T Start Utc",
+            "type": "string"
+          },
+          "telemetry_end_utc": {
+            "format": "date-time",
+            "title": "Telemetry End Utc",
+            "type": "string"
+          },
+          "telemetry_start_utc": {
+            "format": "date-time",
+            "title": "Telemetry Start Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "t_start_utc",
+          "t_end_utc",
+          "t_demo_start_utc",
+          "telemetry_start_utc",
+          "telemetry_end_utc",
+          "catalogue_start_utc",
+          "catalogue_end_utc",
+          "n_ingested",
+          "n_replay_events"
+        ],
+        "title": "StageSummary",
+        "type": "object"
+      },
+      "StagesResponse": {
+        "description": "``GET /stages``: the loaded stages and the one the app opens on (Req 10.1).",
+        "properties": {
+          "default_stage": {
+            "title": "Default Stage",
+            "type": "integer"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/StageSummary"
+            },
+            "title": "Stages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "default_stage",
+          "stages"
+        ],
+        "title": "StagesResponse",
+        "type": "object"
+      },
+      "TelemetryFrame": {
+        "properties": {
+          "p_line_psi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Line Psi"
+          },
+          "p_treat_psi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Treat Psi"
+          },
+          "post_telemetry": {
+            "default": false,
+            "title": "Post Telemetry",
+            "type": "boolean"
+          },
+          "q_slurry_bpm": {
+            "title": "Q Slurry Bpm",
+            "type": "number"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          },
+          "temp_f": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp F"
+          },
+          "v_inj_bbl": {
+            "title": "V Inj Bbl",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t_utc",
+          "p_treat_psi",
+          "p_line_psi",
+          "q_slurry_bpm",
+          "temp_f",
+          "v_inj_bbl"
+        ],
+        "title": "TelemetryFrame",
+        "type": "object"
+      },
+      "ToolCitation": {
+        "properties": {
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "tool",
+          "t_utc",
+          "values"
+        ],
+        "title": "ToolCitation",
+        "type": "object"
+      },
+      "TrafficLightConfig": {
+        "description": "Traffic-light thresholds. TRAINING / CALIBRATION settings, not regulatory limits.",
+        "properties": {
+          "include_low_confidence": {
+            "default": true,
+            "title": "Include Low Confidence",
+            "type": "boolean"
+          },
+          "red_mw": {
+            "default": 1.0,
+            "title": "Red Mw",
+            "type": "number"
+          },
+          "window_minutes": {
+            "default": 30.0,
+            "title": "Window Minutes",
+            "type": "number"
+          },
+          "yellow_mw": {
+            "default": 0.5,
+            "title": "Yellow Mw",
+            "type": "number"
+          }
+        },
+        "title": "TrafficLightConfig",
+        "type": "object"
+      },
+      "TrafficLightLevel": {
+        "enum": [
+          "green",
+          "yellow",
+          "red"
+        ],
+        "title": "TrafficLightLevel",
+        "type": "string"
+      },
+      "TrafficLightState": {
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/TrafficLightLevel"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/TrafficLightConfig"
+          },
+          "triggering_event_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triggering Event Utc"
+          },
+          "triggering_tier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualityTier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "window_mw_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window Mw Max"
+          }
+        },
+        "required": [
+          "level",
+          "window_mw_max",
+          "triggering_event_utc",
+          "triggering_tier",
+          "thresholds"
+        ],
+        "title": "TrafficLightState",
+        "type": "object"
+      },
+      "WellTrajectoryPoint": {
+        "properties": {
+          "depth_tvd_ft": {
+            "title": "Depth Tvd Ft",
+            "type": "number"
+          },
+          "md_ft": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Md Ft"
+          },
+          "x_ft": {
+            "title": "X Ft",
+            "type": "number"
+          },
+          "y_ft": {
+            "title": "Y Ft",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x_ft",
+          "y_ft",
+          "depth_tvd_ft"
+        ],
+        "title": "WellTrajectoryPoint",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "summary": "Replay, seismicity, fault-plane and slip results from the shutin_core physics core (Utah FORGE 16A(78)-32, April 2022).",
+    "title": "SHUT-IN API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/alerts/detect": {
+      "post": {
+        "description": "Alert triggers over the replay interval ``(t_prev_utc, t_utc]`` (Req. 9.2, 5.2, 5.4).\n\nEvery traffic-light change inside the interval (``tl_change``, at its own instant), then the\nslip-threshold crossings between the two interval ends (``slip_threshold``, at ``t_utc``).\nSee the module docstring for the rules and the slip limitation.",
+        "operationId": "post_alerts_detect_alerts_detect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertDetectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AlertTrigger"
+                  },
+                  "title": "Response Post Alerts Detect Alerts Detect Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Post Alerts Detect",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/fault-planes": {
+      "get": {
+        "description": "Fault planes fitted by PCA to verified (L2) clusters of >= 30 events (Requirement 7.1).\n\nEach plane has strike and dip (right-hand rule), unit normal, centroid, ``n_events`` and\nplanarity. ``angle_to_reference_deg`` is each plane's acute angle to the published mean\nmicroseismic plane of Stages 2–3 (strike N15°E, dip 80°; Brisson & Lecampion 2026), and\n``within_tolerance`` compares it with ``validation.plane_tolerance_deg`` (Requirement 7.5).",
+        "operationId": "get_fault_planes_fault_planes_get",
+        "parameters": [
+          {
+            "description": "Stage number (1, 2 or 3); GET /stages lists the loaded stages.",
+            "in": "query",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "description": "Stage number (1, 2 or 3); GET /stages lists the loaded stages.",
+              "title": "Stage",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaultPlanesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Get Fault Planes",
+        "tags": [
+          "geomechanics"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "``ok`` (200) with the loaded stages; ``starting`` or ``degraded`` (503) otherwise.\n\n``degraded`` means ``config/stress_state.yaml`` blocked startup; ``key`` names the offending\nconfig key, and every route that needs stage data answers with a 400 until it is fixed.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unexpected server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            },
+            "description": "Stage data is loading, or the app is degraded"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/medium/alert": {
+      "post": {
+        "description": "The Medium's alert for a trigger from ``POST /alerts/detect`` (Req. 9.1, 9.2, 9.4).\n\nThree lines: ``What:`` happened, ``Why:`` (numbers with their tool sources, the\ntraining-threshold note, a low-confidence flag when a Boot event drove the change) and\n``Action:`` (advisory). Severity: a red light is ``critical``; yellow and slip-threshold\nalerts are ``warning``; a return to green is ``info``.",
+        "operationId": "post_medium_alert_medium_alert_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertTrigger"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediumMessage"
+                }
+              }
+            },
+            "description": "The Medium's message (never an error for an LLM or tool problem)",
+            "headers": {
+              "X-Medium-Fallback-Reason": {
+                "description": "Only on fallback messages: why the rule-based fallback answered (llm_unavailable, tools_unavailable, llm_timeout, llm_error, empty_reply, uncited_numbers, unavailable_not_stated)",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Medium-Source": {
+                "description": "'llm' or 'fallback' (same as the body's source)",
+                "schema": {
+                  "enum": [
+                    "llm",
+                    "fallback"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Post Medium Alert",
+        "tags": [
+          "medium"
+        ]
+      }
+    },
+    "/medium/ask": {
+      "post": {
+        "description": "The Medium's answer to an operator question at a replay instant (Req. 9.1, 9.3, 9.4).\n\nAnswered from the MCP tools (replay state, seismicity, fault planes, slip on a named plane\nat a given pressure), or declined plainly when the data cannot answer it. Severity ``info``.",
+        "operationId": "post_medium_ask_medium_ask_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediumQuestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediumMessage"
+                }
+              }
+            },
+            "description": "The Medium's message (never an error for an LLM or tool problem)",
+            "headers": {
+              "X-Medium-Fallback-Reason": {
+                "description": "Only on fallback messages: why the rule-based fallback answered (llm_unavailable, tools_unavailable, llm_timeout, llm_error, empty_reply, uncited_numbers, unavailable_not_stated)",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Medium-Source": {
+                "description": "'llm' or 'fallback' (same as the body's source)",
+                "schema": {
+                  "enum": [
+                    "llm",
+                    "fallback"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Post Medium Ask",
+        "tags": [
+          "medium"
+        ]
+      }
+    },
+    "/provenance": {
+      "get": {
+        "description": "Datasets with authors, clock offset, stress-value sources and the clock-alignment result.",
+        "operationId": "get_provenance_provenance_get",
+        "parameters": [
+          {
+            "description": "Stage number (1, 2 or 3); omit for the stage the app opens on (3).",
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stage number (1, 2 or 3); omit for the stage the app opens on (3).",
+              "title": "Stage"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenanceInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Get Provenance",
+        "tags": [
+          "provenance"
+        ]
+      }
+    },
+    "/replay/state": {
+      "get": {
+        "description": "Stage state at one replay instant (Requirements 4.2, 4.6a).\n\nThe telemetry frame at or before ``t_utc``; the traffic light over its trailing window\n(training thresholds, not regulatory limits); the recent events, newest first; ``n_visible``,\nthe number of events with ``origin_utc <= t_utc``. Before pump start the frame has rate 0;\nafter the ``.FPA`` recording ends it has rate 0, null pressures and ``post_telemetry = true``.",
+        "operationId": "get_replay_state_replay_state_get",
+        "parameters": [
+          {
+            "description": "Stage number (1, 2 or 3); GET /stages lists the loaded stages.",
+            "in": "query",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "description": "Stage number (1, 2 or 3); GET /stages lists the loaded stages.",
+              "title": "Stage",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Replay clock. ISO 8601 with a timezone, e.g. 2022-04-21T16:00:00Z; naive times are rejected. Write an offset's '+' as %2B.",
+            "in": "query",
+            "name": "t_utc",
+            "required": true,
+            "schema": {
+              "description": "Replay clock. ISO 8601 with a timezone, e.g. 2022-04-21T16:00:00Z; naive times are rejected. Write an offset's '+' as %2B.",
+              "format": "date-time",
+              "title": "T Utc",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Get Replay State",
+        "tags": [
+          "replay"
+        ]
+      }
+    },
+    "/seismicity": {
+      "get": {
+        "description": "Seismic statistics or events of one stage over ``[t_from, t_to]`` (Requirements 6.1, 6.2).\n\nCheck shots are always excluded. Stats: event count, largest Mw, Mc (maximum curvature + 0.2)\nand the Aki–Utsu b-value with a seeded bootstrap uncertainty, or ``insufficient_data`` when\nfewer than 50 events are above Mc. Events: the same selection in origin order, at most\n``limit``. See the module docstring.",
+        "operationId": "get_seismicity_seismicity_get",
+        "parameters": [
+          {
+            "description": "Stage number (1, 2 or 3); GET /stages lists the loaded stages.",
+            "in": "query",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "description": "Stage number (1, 2 or 3); GET /stages lists the loaded stages.",
+              "title": "Stage",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Window start (inclusive). ISO 8601 with a timezone, e.g. 2022-04-21T16:00:00Z; naive times are rejected. Write an offset's '+' as %2B.",
+            "in": "query",
+            "name": "t_from",
+            "required": true,
+            "schema": {
+              "description": "Window start (inclusive). ISO 8601 with a timezone, e.g. 2022-04-21T16:00:00Z; naive times are rejected. Write an offset's '+' as %2B.",
+              "format": "date-time",
+              "title": "T From",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Window end (inclusive), not before t_from. ISO 8601 with a timezone, e.g. 2022-04-21T16:00:00Z; naive times are rejected. Write an offset's '+' as %2B.",
+            "in": "query",
+            "name": "t_to",
+            "required": true,
+            "schema": {
+              "description": "Window end (inclusive), not before t_from. ISO 8601 with a timezone, e.g. 2022-04-21T16:00:00Z; naive times are rejected. Write an offset's '+' as %2B.",
+              "format": "date-time",
+              "title": "T To",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Worst location tier to include: 'verified' (L2 only), 'low_confidence' (L2 + Boot) or 'unlocated' / omitted (every event except check shots).",
+            "in": "query",
+            "name": "min_quality",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "verified",
+                    "low_confidence",
+                    "unlocated"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Worst location tier to include: 'verified' (L2 only), 'low_confidence' (L2 + Boot) or 'unlocated' / omitted (every event except check shots).",
+              "title": "Min Quality"
+            }
+          },
+          {
+            "description": "'stats' (default): count, Mw max, Mc, b-value; 'events': the events.",
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "stats",
+              "description": "'stats' (default): count, Mw max, Mc, b-value; 'events': the events.",
+              "enum": [
+                "stats",
+                "events"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Events mode: most events to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5000,
+              "description": "Events mode: most events to return.",
+              "maximum": 50000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeismicityResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Get Seismicity",
+        "tags": [
+          "seismicity"
+        ]
+      }
+    },
+    "/slip": {
+      "post": {
+        "description": "Slip tendency and ΔCFS on one fitted plane at a given bottomhole pressure (Req. 8.2, 8.3).\n\nSlip tendency ``Ts = τ / (σn − p)`` as a band (``ts_min`` / ``ts_mid`` / ``ts_max``) over the\nconfigured SHmax range, ΔCFS relative to the pre-job hydrostatic pore pressure, and every\nstress input used with its source. ``p_bh_psi`` is the fluid pressure on the plane (psi,\n0–15,000). For the pressure of the replay itself use ``GET /slip/replay``.",
+        "operationId": "post_slip_slip_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlipRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlipAssessment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Post Slip",
+        "tags": [
+          "geomechanics"
+        ]
+      }
+    },
+    "/slip/replay": {
+      "get": {
+        "description": "Slip assessment of every fitted plane of the stage at a replay instant (Req. 8.5, 8.5a).\n\nOne assessment per plane while telemetry is recorded; a ``(lower, upper)`` pair per plane,\nflagged ``post_telemetry``, after the ``.FPA`` recording ends. See the module docstring.\nEmpty when the stage has no fitted plane.",
+        "operationId": "get_slip_replay_slip_replay_get",
+        "parameters": [
+          {
+            "description": "Stage number (1, 2 or 3); GET /stages lists the loaded stages.",
+            "in": "query",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "description": "Stage number (1, 2 or 3); GET /stages lists the loaded stages.",
+              "title": "Stage",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Replay clock. ISO 8601 with a timezone, e.g. 2022-04-21T16:00:00Z; naive times are rejected. Write an offset's '+' as %2B.",
+            "in": "query",
+            "name": "t_utc",
+            "required": true,
+            "schema": {
+              "description": "Replay clock. ISO 8601 with a timezone, e.g. 2022-04-21T16:00:00Z; naive times are rejected. Write an offset's '+' as %2B.",
+              "format": "date-time",
+              "title": "T Utc",
+              "type": "string"
+            }
+          },
+          {
+            "description": "σhmin scenario: 'literature' (0.752 psi/ft, default) or 'isip_upper_bound' (0.905 psi/ft, ISIP-implied from the job reports).",
+            "in": "query",
+            "name": "scenario",
+            "required": false,
+            "schema": {
+              "default": "literature",
+              "description": "σhmin scenario: 'literature' (0.752 psi/ft, default) or 'isip_upper_bound' (0.905 psi/ft, ISIP-implied from the job reports).",
+              "enum": [
+                "literature",
+                "isip_upper_bound"
+              ],
+              "title": "Scenario",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Friction coefficient μ in [0.3, 1.0]; omit for the configured default.",
+            "in": "query",
+            "name": "mu",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.3,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Friction coefficient μ in [0.3, 1.0]; omit for the configured default.",
+              "title": "Mu"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SlipAssessment"
+                  },
+                  "title": "Response Get Slip Replay Slip Replay Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Get Slip Replay",
+        "tags": [
+          "geomechanics"
+        ]
+      }
+    },
+    "/stages": {
+      "get": {
+        "description": "The loaded stages: replay window, paused demo start, telemetry and catalogue coverage.\n\n``default_stage`` is the stage the app opens on: ``demo.default_stage`` from\n``config/app.yaml`` (Stage 3) when it is loaded, else the lowest loaded stage.\n``telemetry_end_utc`` is where the ``.FPA`` recording stops; later replay times are\npost-telemetry (rate 0, pressures null; Requirement 4.6a).",
+        "operationId": "list_stages_stages_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StagesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "List Stages",
+        "tags": [
+          "stages"
+        ]
+      }
+    },
+    "/stages/{stage}/bundle": {
+      "get": {
+        "description": "Everything the frontend preloads once per stage (Requirements 4.2, 4.5, 4.6).\n\nDownsampled telemetry for the charts, located events sorted by ``origin_utc`` (binary-search\n``origin_utc <= t`` for the 3D cloud), key moments for the scrubber markers, fitted fault\nplanes, the well trajectory, the replay window (at least 4 h after shut-in) and the demo start.\nThe body is built once per stage and cached; see the module docstring.",
+        "operationId": "get_stage_bundle_stages__stage__bundle_get",
+        "parameters": [
+          {
+            "description": "Stage number (1, 2 or 3).",
+            "in": "path",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "description": "Stage number (1, 2 or 3).",
+              "title": "Stage",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageBundle"
+                }
+              }
+            },
+            "description": "The stage bundle; gzip-encoded when the client accepts it"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Get Stage Bundle",
+        "tags": [
+          "stages"
+        ]
+      }
+    }
+  }
+}
