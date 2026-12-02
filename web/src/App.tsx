@@ -1,12 +1,24 @@
 /**
- * SHUT-IN control room, LIVE mode (Requirements 4.1, 4.2, 10.1, 10.3; design-system.md "Layout").
+ * SHUT-IN control room, LIVE and FORECAST modes (Requirements 4.1, 4.2, 10.1, 10.3, 11.2, 11.3;
+ * design-system.md "Layout").
  *
  * Top bar (wordmark, stage, mode tabs, UTC clock, traffic light, data provenance), then three
  * columns: replay controls, values at the cursor, geomechanics and stage facts on the left
- * (≈ 25 %); the 3D event cloud above the synced time-series charts in the centre (≈ 50 %); The
- * Medium on the right (≈ 25 %) from 1024 px (Tailwind `lg`), so standard laptop and
- * screen-recording viewports get all three. Below 1024 px (tablet) the left and centre columns
- * sit side by side and The Medium moves under them; the page then scrolls.
+ * (≈ 25 %); the centre (≈ 50 %) shows the 3D event cloud above the synced time-series charts in
+ * LIVE mode and the `ForecastPanel` in FORECAST mode; The Medium on the right (≈ 25 %) from
+ * 1024 px (Tailwind `lg`), so standard laptop and screen-recording viewports get all three. Below
+ * 1024 px (tablet) the left and centre columns sit side by side and The Medium moves under them;
+ * the page then scrolls.
+ *
+ * - **Mode** (`live` | `forecast`; DEBRIEF is P3 and stays disabled) is a controlled tablist in
+ *   the top bar. One `role="tabpanel"` element holds the body and takes the selected mode's id;
+ *   the other mode has an empty, `hidden` panel so every tab's `aria-controls` resolves. A mode
+ *   switch swaps only the centre column: the left column (so geomechanics shows in every mode,
+ *   product.md) and The Medium stay mounted, and the clock, the alert loop and the Medium feed
+ *   live in this shell, so switching never resets or pauses them. The 3D cloud and the charts
+ *   unmount while FORECAST is shown (their Plotly plots are purged) and redraw on return.
+ * - **Forecast inputs** that the operator last entered are kept here, so the FORECAST panel
+ *   reopens with them after a trip to LIVE.
  *
  * Shared state lives here, once per page:
  * - **Stage:** the user's choice, else `default_stage` from `GET /stages` (Stage 3), else
@@ -35,6 +47,7 @@ import { api } from "./api/client";
 import type { KeyMoment, Scenario, SlipAssessment, StageBundle, StageSummary } from "./api/types";
 import { telemetryEndMs } from "./charts/timeSeriesFigure";
 import { EventCloud3D } from "./components/EventCloud3D";
+import { ForecastPanel } from "./components/ForecastPanel";
 import { GeomechPanel } from "./components/GeomechPanel";
 import { useFaultPlanes } from "./components/geomech/useFaultPlanes";
 import { LiveMetrics } from "./components/LiveMetrics";
@@ -44,7 +57,8 @@ import { ReplayControls } from "./components/ReplayControls";
 import { Scrubber } from "./components/Scrubber";
 import { StageFacts } from "./components/StageFacts";
 import { TimeSeriesCharts } from "./components/TimeSeriesCharts";
-import { TopBar } from "./components/TopBar";
+import { ENABLED_MODES, TopBar, type EnabledMode, type ModeIds } from "./components/TopBar";
+import { DEFAULT_FORECAST_INPUTS, type ForecastInputs } from "./forecast/inputs";
 import { useAlertLoop, type AlertLoopStatus } from "./medium/useAlertLoop";
 import { useMediumFeed, type MediumFeed } from "./medium/useMediumFeed";
 import { useReplayClock, type ReplayClock } from "./replay/clock";
@@ -89,6 +103,17 @@ function momentMs(moments: readonly KeyMoment[], kind: KeyMoment["kind"]): numbe
 export default function App() {
   const liveTabId = useId();
   const livePanelId = useId();
+  const forecastTabId = useId();
+  const forecastPanelId = useId();
+  const modeIds = useMemo<Record<EnabledMode, ModeIds>>(
+    () => ({
+      live: { tabId: liveTabId, panelId: livePanelId },
+      forecast: { tabId: forecastTabId, panelId: forecastPanelId },
+    }),
+    [liveTabId, livePanelId, forecastTabId, forecastPanelId],
+  );
+  const [mode, setMode] = useState<EnabledMode>("live");
+  const [forecastInputs, setForecastInputs] = useState<ForecastInputs>(DEFAULT_FORECAST_INPUTS);
 
   const stagesState = useStages();
   const [chosenStage, setChosenStage] = useState<number | null>(null);
@@ -143,14 +168,25 @@ export default function App() {
         }
         onOpenProvenance={openProvenance}
         provenanceOpen={provenanceOpen}
-        liveTabId={liveTabId}
-        livePanelId={livePanelId}
+        mode={mode}
+        onModeChange={setMode}
+        modeIds={modeIds}
       />
 
       <main className="flex min-h-0 flex-1 flex-col">
-        <div id={livePanelId} role="tabpanel" aria-labelledby={liveTabId} className="flex min-h-0 flex-1 flex-col">
+        {/* One panel element for the selected mode (its key keeps the body mounted across a
+            switch); the other mode's panel is empty and hidden. */}
+        <div
+          key="selected-mode-panel"
+          id={modeIds[mode].panelId}
+          role="tabpanel"
+          aria-labelledby={modeIds[mode].tabId}
+          className="flex min-h-0 flex-1 flex-col"
+          data-mode={mode}
+        >
           {bundleState.status === "ready" ? (
-            <LiveLayout
+            <ControlRoomLayout
+              mode={mode}
               stage={stage}
               bundle={bundleState.bundle}
               prepared={bundleState.prepared}
@@ -161,6 +197,8 @@ export default function App() {
               onScenarioChange={setScenario}
               feed={feed}
               alertStatus={alertStatus}
+              forecastInputs={forecastInputs}
+              onForecastInputsChange={setForecastInputs}
             />
           ) : bundleState.status === "error" ? (
             <BundleError stage={stage} error={bundleState.error} onRetry={bundleState.retry} />
@@ -168,6 +206,9 @@ export default function App() {
             <BundleLoading stage={stage} />
           )}
         </div>
+        {ENABLED_MODES.filter((m) => m !== mode).map((m) => (
+          <div key={m} id={modeIds[m].panelId} role="tabpanel" aria-labelledby={modeIds[m].tabId} hidden />
+        ))}
       </main>
 
       <ProvenanceDialog open={provenanceOpen} onClose={closeProvenance} stage={stage} />
@@ -175,7 +216,8 @@ export default function App() {
   );
 }
 
-interface LiveLayoutProps {
+interface ControlRoomLayoutProps {
+  readonly mode: EnabledMode;
   readonly stage: number;
   readonly bundle: StageBundle;
   readonly prepared: PreparedBundle;
@@ -186,9 +228,16 @@ interface LiveLayoutProps {
   readonly onScenarioChange: (scenario: Scenario) => void;
   readonly feed: MediumFeed;
   readonly alertStatus: AlertLoopStatus;
+  readonly forecastInputs: ForecastInputs;
+  readonly onForecastInputsChange: (inputs: ForecastInputs) => void;
 }
 
-function LiveLayout({
+/**
+ * The three columns. Only the centre depends on the mode (keyed, so a switch remounts it); the
+ * left and right columns keep their state across switches.
+ */
+function ControlRoomLayout({
+  mode,
   stage,
   bundle,
   prepared,
@@ -199,7 +248,9 @@ function LiveLayout({
   onScenarioChange,
   feed,
   alertStatus,
-}: LiveLayoutProps) {
+  forecastInputs,
+  onForecastInputsChange,
+}: ControlRoomLayoutProps) {
   const { tMs } = clock;
   const { tStartMs, tEndMs } = prepared;
   const shutInMs = useMemo(() => momentMs(bundle.key_moments, "shut_in"), [bundle]);
@@ -208,7 +259,10 @@ function LiveLayout({
 
   return (
     <div className="grid flex-1 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-3 p-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-      <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1" data-column="left">
+      {/* `lg:relative` makes the scrolling column the containing block of its absolutely
+          positioned `sr-only` text, so that text is clipped by the column instead of
+          stretching the document past the viewport. */}
+      <div className="flex min-w-0 flex-col gap-3 lg:relative lg:min-h-0 lg:overflow-y-auto lg:pr-1" data-column="left">
         <section aria-label="Replay" className="flex flex-col gap-4 rounded-md border border-border bg-surface p-3">
           <ReplayControls
             playing={clock.playing}
@@ -251,27 +305,40 @@ function LiveLayout({
         <StageFacts bundle={bundle} summary={summary} shutInMs={shutInMs} />
       </div>
 
-      <div className="flex min-w-0 flex-col gap-3 lg:min-h-0" data-column="centre">
-        <div className="h-[30rem] min-h-0 overflow-hidden rounded-md border border-border bg-surface lg:h-auto lg:flex-[58_1_0%]">
-          <EventCloud3D
-            events={prepared.events}
+      {mode === "forecast" ? (
+        <div key="forecast" className="flex min-w-0 flex-col gap-3 lg:min-h-0" data-column="centre" data-mode="forecast">
+          <ForecastPanel
+            stage={stage}
             tMs={tMs}
-            planes={bundle.fault_planes}
-            trajectory={bundle.well_trajectory}
-            trajectorySource={bundle.trajectory_source}
-            className="h-full w-full"
+            playing={clock.playing}
+            initialInputs={forecastInputs}
+            onInputsChange={onForecastInputsChange}
+            className="lg:min-h-0 lg:flex-1"
           />
         </div>
-        <TimeSeriesCharts
-          frames={prepared.frames}
-          events={prepared.events}
-          tMs={tMs}
-          tStartMs={tStartMs}
-          tEndMs={tEndMs}
-          keyMoments={bundle.key_moments}
-          className="h-80 lg:h-auto lg:min-h-0 lg:flex-[42_1_0%]"
-        />
-      </div>
+      ) : (
+        <div key="live" className="flex min-w-0 flex-col gap-3 lg:min-h-0" data-column="centre" data-mode="live">
+          <div className="h-[30rem] min-h-0 overflow-hidden rounded-md border border-border bg-surface lg:h-auto lg:flex-[58_1_0%]">
+            <EventCloud3D
+              events={prepared.events}
+              tMs={tMs}
+              planes={bundle.fault_planes}
+              trajectory={bundle.well_trajectory}
+              trajectorySource={bundle.trajectory_source}
+              className="h-full w-full"
+            />
+          </div>
+          <TimeSeriesCharts
+            frames={prepared.frames}
+            events={prepared.events}
+            tMs={tMs}
+            tStartMs={tStartMs}
+            tEndMs={tEndMs}
+            keyMoments={bundle.key_moments}
+            className="h-80 lg:h-auto lg:min-h-0 lg:flex-[42_1_0%]"
+          />
+        </div>
+      )}
 
       <div className="col-span-2 min-w-0 lg:col-span-1 lg:min-h-0" data-column="right">
         <MediumPanel

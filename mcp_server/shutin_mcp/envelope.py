@@ -23,6 +23,16 @@ Value names, per tool:
 * ``assess_slip``: every key of ``SlipAssessment.inputs`` (stress inputs at the plane depth),
   then ``stage``, ``p_bh_psi``, ``ts_min``, ``ts_mid``, ``ts_max``, ``dcfs_psi``, ``mu``,
   ``p_ref_psi``.
+* ``forecast_seismicity``: ``stage``, ``sigma``, ``b``, ``mc``, ``n_ge_mc``,
+  ``v_inj_bbl_to_clock``, ``v_inj_m3_to_clock``, ``v_add_bbl``, ``rate_bpm``, ``duration_min``,
+  ``bin_width_mw``; per requested magnitude ``m={m}.m``, ``m={m}.expected_n_ge_m`` and
+  ``m={m}.prob_m_ge``, where ``{m}`` is ``repr(row.m)``, Python's shortest round-trip float text
+  (``m=1.0.prob_m_ge``, ``m=0.5.expected_n_ge_m``, ``m=-0.25.m``); and after shut-in
+  ``omori.K``, ``omori.c``, ``omori.p``, ``omori_rate_now_per_h``, ``omori_expected_remaining``,
+  ``omori_horizon_h``, ``omori_t_now_h``. Keys whose number is unavailable (``status`` or
+  ``omori_status`` not ``ok``) are absent. The two statuses are text, so they are in ``sources``
+  (``status``, ``omori_status``), never in ``values``; so is the shut-in time the forecast used
+  (``sources["shut_in_utc"]``, ISO 8601 UTC, absent with ``no_shut_in_yet``).
 """
 
 from __future__ import annotations
@@ -34,6 +44,7 @@ from datetime import datetime
 from shutin_core.schemas import (
     BValueResult,
     FaultPlane,
+    ForecastResult,
     InsufficientData,
     ProvenanceInfo,
     ReplayState,
@@ -48,6 +59,8 @@ from shutin_mcp.stages import StageChoice
 
 __all__ = [
     "fault_planes_envelope",
+    "forecast_envelope",
+    "forecast_row_key",
     "replay_state_envelope",
     "seismicity_envelope",
     "slip_envelope",
@@ -320,4 +333,97 @@ def slip_envelope(
     )
     return ToolEnvelope[SlipAssessment](
         tool="assess_slip", t_utc=t_utc, result=assessment, sources=sources, values=values
+    )
+
+
+# ---- forecast_seismicity --------------------------------------------------------------------------
+
+_FORECAST_STATUS_TEXT: dict[str, str] = {
+    "ok": "Σ, b and the per-magnitude forecast are computed from the data up to t_utc",
+    "insufficient_events": "too few events with a magnitude up to t_utc for a b-value, so Σ, b "
+    "and the per-magnitude forecast are not available",
+    "no_injected_volume": "no volume was injected up to t_utc, so Σ (which needs log10 V) and the "
+    "per-magnitude forecast are not available",
+}
+_OMORI_STATUS_TEXT: dict[str, str] = {
+    "ok": "modified Omori decay fitted to the post-shut-in event rate up to t_utc; "
+    "omori_expected_remaining is the expected event count over the next omori_horizon_h hours",
+    "no_shut_in_yet": "no shut-in is known at t_utc (the pumps are running at t_utc, or have not "
+    "stopped yet), so there is no post-shut-in decay to fit",
+    "insufficient_data": "too few post-shut-in events or rate bins up to t_utc to fit an Omori "
+    "decay",
+}
+
+
+def forecast_row_key(m: float) -> str:
+    """Key prefix of one requested magnitude in ``values``: ``m=`` + ``repr(m)``, e.g. ``m=1.0``."""
+    return f"m={float(m)!r}"
+
+
+def forecast_envelope(
+    result: ForecastResult,
+    *,
+    choice: StageChoice,
+    t_utc_note: str,
+) -> ToolEnvelope[ForecastResult]:
+    """Envelope for ``forecast_seismicity``: one :class:`ForecastResult` at the replay clock."""
+    values: dict[str, float] = {}
+    params = result.parameters_used
+    _put(values, "stage", choice.stage)
+    _put(values, "sigma", result.sigma)
+    _put(values, "b", result.b)
+    _put(values, "mc", result.mc)
+    _put(values, "n_ge_mc", result.n_ge_mc)
+    _put(values, "v_inj_bbl_to_clock", result.v_inj_bbl_to_clock)
+    _put(values, "v_inj_m3_to_clock", params.get("v_inj_m3_to_clock"))
+    _put(values, "v_add_bbl", result.v_add_bbl)
+    _put(values, "rate_bpm", result.rate_bpm)
+    _put(values, "duration_min", result.duration_min)
+    _put(values, "bin_width_mw", params.get("bin_width_mw"))
+    for row in result.rows:
+        prefix = forecast_row_key(row.m)
+        _put(values, f"{prefix}.m", row.m)
+        _put(values, f"{prefix}.expected_n_ge_m", row.expected_n_ge_m)
+        _put(values, f"{prefix}.prob_m_ge", row.prob_m_ge)
+    omori = result.omori_params or {}
+    _put(values, "omori.K", omori.get("k"))
+    _put(values, "omori.c", omori.get("c"))
+    _put(values, "omori.p", omori.get("p"))
+    _put(values, "omori_rate_now_per_h", result.omori_rate_now_per_h)
+    _put(values, "omori_expected_remaining", result.omori_expected_remaining)
+    _put(values, "omori_horizon_h", result.omori_horizon_h)
+    _put(values, "omori_t_now_h", result.omori_t_now_h)
+
+    status_text = _FORECAST_STATUS_TEXT.get(result.status, "see the result")
+    omori_text = _OMORI_STATUS_TEXT.get(result.omori_status, "see the result")
+    sources: dict[str, str] = dict(result.sources)
+    sources.update(
+        {
+            "stage": choice.how,
+            "time_basis": t_utc_note,
+            "status": f"{result.status}: {status_text}",
+            "omori_status": f"{result.omori_status}: {omori_text}",
+            "values_format": "per requested magnitude: m={m}.m, m={m}.expected_n_ge_m and "
+            "m={m}.prob_m_ge, with {m} as in result.rows[].m (e.g. m=1.0.prob_m_ge); "
+            "unavailable numbers are absent",
+            "v_add_bbl": "caller input: added volume of the what-if (forecast_seismicity argument)",
+            "duration_min": "v_add_bbl / rate_bpm (shutin_core.forecast.forecast)",
+            "n_ge_mc": "events with M >= Mc up to t_utc, the N in Σ "
+            "(shutin_core.seismic_stats.b_value_aki_utsu)",
+            "omori_rate_now_per_h": "modelled Omori rate at t_utc, events per hour "
+            "(shutin_core.forecast.OmoriFit.rate_at)",
+            "omori_expected_remaining": "integral of the Omori rate from t_utc over "
+            "omori_horizon_h hours (shutin_core.forecast.OmoriFit.expected_over)",
+            "omori_t_now_h": "hours from shut_in_utc to t_utc, the 'now' point on the Omori "
+            "curve (shutin_core.forecast.forecast)",
+        }
+    )
+    if result.shut_in_utc is not None:
+        sources["shut_in_utc"] = result.shut_in_utc.isoformat()
+    return ToolEnvelope[ForecastResult](
+        tool="forecast_seismicity",
+        t_utc=result.t_utc,
+        result=result,
+        sources=sources,
+        values=values,
     )

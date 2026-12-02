@@ -18,6 +18,8 @@ import type {
   AlertTrigger,
   ErrorBody,
   FaultPlanesResponse,
+  ForecastRequest,
+  ForecastResult,
   HealthResponse,
   MediumMessage,
   MediumQuestionRequest,
@@ -184,6 +186,45 @@ describe("request bodies", () => {
       t_utc: "2022-04-21T16:01:00.000Z",
     });
   });
+
+  it("posts a forecast with a Z-suffixed clock and parses the result", async () => {
+    const forecast: ForecastResult = {
+      status: "ok",
+      t_utc: "2022-04-21T16:00:00Z",
+      stage: 3,
+      sigma: -0.66,
+      b: 1.1,
+      mc: -1.4,
+      n_ge_mc: 3854,
+      rows: [{ m: 1, expected_n_ge_m: 1.39, prob_m_ge: 0.75 }],
+      v_inj_bbl_to_clock: 3200,
+      v_add_bbl: 500,
+      rate_bpm: 30,
+      duration_min: 16.67,
+      omori_status: "no_shut_in_yet",
+      sources: { method: "shutin_core.forecast" },
+    };
+    const { api, request } = setup(() => jsonResponse(forecast));
+    const result = await api.postForecast({
+      stage: 3,
+      t_utc: T_MS,
+      v_add_bbl: 500,
+      rate_bpm: 30,
+      m_values: [1],
+    });
+
+    expect(result).toEqual(forecast);
+    const { url, init } = request();
+    expect(url).toBe(`${BASE}/forecast`);
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body as string)).toEqual({
+      stage: 3,
+      t_utc: "2022-04-21T16:00:00.000Z",
+      v_add_bbl: 500,
+      rate_bpm: 30,
+      m_values: [1],
+    });
+  });
 });
 
 describe("errors", () => {
@@ -299,11 +340,13 @@ describe("route coverage", () => {
     expectTypeOf<RouteResponse<"postSlip">>().toEqualTypeOf<SlipAssessment>();
     expectTypeOf<RouteResponse<"getSlipReplay">>().toEqualTypeOf<SlipAssessment[]>();
     expectTypeOf<RouteResponse<"detectAlerts">>().toEqualTypeOf<AlertTrigger[]>();
+    expectTypeOf<RouteResponse<"postForecast">>().toEqualTypeOf<ForecastResult>();
     expectTypeOf<RouteResponse<"getProvenance">>().toEqualTypeOf<ProvenanceInfo>();
     expectTypeOf<RouteResponse<"postMediumAlert">>().toEqualTypeOf<MediumMessage>();
     expectTypeOf<RouteResponse<"postMediumAsk">>().toEqualTypeOf<MediumMessage>();
     expectTypeOf<RouteBody<"postSlip">>().toEqualTypeOf<SlipRequest>();
     expectTypeOf<RouteBody<"detectAlerts">>().toEqualTypeOf<AlertDetectRequest>();
+    expectTypeOf<RouteBody<"postForecast">>().toEqualTypeOf<ForecastRequest>();
     expectTypeOf<RouteBody<"postMediumAlert">>().toEqualTypeOf<AlertTrigger>();
     expectTypeOf<RouteBody<"postMediumAsk">>().toEqualTypeOf<MediumQuestionRequest>();
   });

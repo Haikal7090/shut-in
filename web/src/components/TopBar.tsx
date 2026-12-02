@@ -5,16 +5,19 @@
  *
  * - **Stage selector:** one toggle button per stage that `GET /stages` reports (`aria-pressed`).
  *   Until that answer arrives only the current stage is shown; if it fails, a Retry button.
- * - **Mode tabs** (`role="tablist"`): LIVE is the selected tab and labels the LIVE panel
- *   (`liveTabId` / `livePanelId`). FORECAST (P2) and DEBRIEF (P3) are not built in P1: they stay
- *   focusable with `aria-disabled="true"`, a visible phase badge and a "coming soon" description,
- *   so the state never depends on a hover tooltip. ←/→, Home and End move focus between tabs.
+ * - **Mode tabs** (`role="tablist"`, controlled by `mode` / `onModeChange`): LIVE and FORECAST
+ *   are selectable tabs, each with its tab and panel id from `modeIds` (`aria-selected`,
+ *   `aria-controls`, roving `tabIndex` on the selected tab). DEBRIEF (P3) is not built yet: it
+ *   stays focusable with `aria-disabled="true"`, a visible phase badge and a "coming soon"
+ *   description, so the state never depends on a hover tooltip. ←/→, Home and End move focus over
+ *   all tabs and select the enabled tab they land on (automatic activation); landing on DEBRIEF
+ *   only moves focus.
  * - **UTC clock:** the replay clock (canonical time is UTC, tech.md rule 3), in the `num` font.
  *   It is a `role="timer"` region, which screen readers do not announce on every change.
  * - **Traffic light:** the compact `TrafficLight`, from the server replay state.
  * - **Data provenance:** opens the provenance dialog (`onOpenProvenance`).
  *
- * Presentational: the app shell owns the stage, the clock and the dialog state.
+ * Presentational: the app shell owns the stage, the mode, the clock and the dialog state.
  */
 import { useId, useRef, type KeyboardEvent } from "react";
 
@@ -23,21 +26,40 @@ import { TrafficLight } from "./TrafficLight";
 
 export const TAGLINE = "The pumps stopped. The ground didn't.";
 
+export type ModeId = "live" | "forecast" | "debrief";
+
+/** Modes that are built and selectable. */
+export type EnabledMode = "live" | "forecast";
+
+export const ENABLED_MODES: readonly EnabledMode[] = ["live", "forecast"];
+
+export type ModePhase = "P2" | "P3";
+
 interface ModeTab {
-  readonly id: "live" | "forecast" | "debrief";
+  readonly id: ModeId;
   readonly label: string;
-  /** Delivery phase of a mode that is not built yet; `null` for LIVE. */
-  readonly phase: "P2" | "P3" | null;
+  /** Delivery phase of a mode that is not built yet (its tab is disabled); `null` when built. */
+  readonly phase: ModePhase | null;
 }
 
 export const MODE_TABS: readonly ModeTab[] = [
   { id: "live", label: "LIVE", phase: null },
-  { id: "forecast", label: "FORECAST", phase: "P2" },
+  { id: "forecast", label: "FORECAST", phase: null },
   { id: "debrief", label: "DEBRIEF", phase: "P3" },
 ];
 
-export function comingSoonText(phase: "P2" | "P3"): string {
+export function isEnabledMode(id: ModeId): id is EnabledMode {
+  return (ENABLED_MODES as readonly ModeId[]).includes(id);
+}
+
+export function comingSoonText(phase: ModePhase): string {
   return `${phase} \u2014 coming soon`;
+}
+
+/** `id` of a mode's tab and of the panel it controls. */
+export interface ModeIds {
+  readonly tabId: string;
+  readonly panelId: string;
 }
 
 export interface TopBarProps {
@@ -57,9 +79,11 @@ export interface TopBarProps {
   readonly onOpenProvenance: () => void;
   /** The provenance dialog is open. */
   readonly provenanceOpen?: boolean;
-  /** `id` of the LIVE tab and of the panel it controls. */
-  readonly liveTabId: string;
-  readonly livePanelId: string;
+  /** Selected mode. */
+  readonly mode: EnabledMode;
+  readonly onModeChange: (mode: EnabledMode) => void;
+  /** Tab and panel ids of every enabled mode. */
+  readonly modeIds: Readonly<Record<EnabledMode, ModeIds>>;
 }
 
 function utcClockParts(tMs: number | null): { time: string; date: string; iso: string | undefined } {
@@ -130,9 +154,13 @@ function StageSelector({
   );
 }
 
-function ModeTabs({ liveTabId, livePanelId }: Pick<TopBarProps, "liveTabId" | "livePanelId">) {
+function ModeTabs({ mode, onModeChange, modeIds }: Pick<TopBarProps, "mode" | "onModeChange" | "modeIds">) {
   const baseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const select = (tab: ModeTab) => {
+    if (isEnabledMode(tab.id) && tab.id !== mode) onModeChange(tab.id);
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = tabRefs.current.findIndex((el) => el === document.activeElement);
@@ -157,6 +185,7 @@ function ModeTabs({ liveTabId, livePanelId }: Pick<TopBarProps, "liveTabId" | "l
     }
     event.preventDefault();
     tabRefs.current[next]?.focus();
+    select(MODE_TABS[next]);
   };
 
   const hintId = (tab: ModeTab) => `${baseId}-${tab.id}-hint`;
@@ -170,27 +199,31 @@ function ModeTabs({ liveTabId, livePanelId }: Pick<TopBarProps, "liveTabId" | "l
         className="inline-flex rounded-md border border-border bg-surface-2 p-0.5"
       >
         {MODE_TABS.map((tab, i) => {
-          const live = tab.phase === null;
+          const ids = isEnabledMode(tab.id) ? modeIds[tab.id] : null;
+          const selected = ids !== null && tab.id === mode;
           return (
             <button
               key={tab.id}
               ref={(el) => {
                 tabRefs.current[i] = el;
               }}
-              id={live ? liveTabId : `${baseId}-${tab.id}`}
+              id={ids?.tabId ?? `${baseId}-${tab.id}`}
               type="button"
               role="tab"
-              aria-selected={live}
-              aria-controls={live ? livePanelId : undefined}
-              aria-disabled={live ? undefined : true}
-              aria-describedby={live ? undefined : hintId(tab)}
-              tabIndex={live ? 0 : -1}
+              aria-selected={selected}
+              aria-controls={ids?.panelId}
+              aria-disabled={ids === null ? true : undefined}
+              aria-describedby={ids === null ? hintId(tab) : undefined}
+              tabIndex={selected ? 0 : -1}
               title={tab.phase === null ? undefined : comingSoonText(tab.phase)}
+              onClick={() => select(tab)}
               className={[
                 "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold tracking-wider",
-                live
+                selected
                   ? "bg-surface text-ecto shadow-sm ring-1 ring-ecto/50"
-                  : "cursor-not-allowed text-text-muted",
+                  : ids !== null
+                    ? "cursor-pointer text-text hover:bg-surface"
+                    : "cursor-not-allowed text-text-muted",
               ].join(" ")}
             >
               {tab.label}
@@ -258,8 +291,9 @@ export function TopBar({
   trafficLightSource,
   onOpenProvenance,
   provenanceOpen = false,
-  liveTabId,
-  livePanelId,
+  mode,
+  onModeChange,
+  modeIds,
 }: TopBarProps) {
   return (
     <header className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-border bg-surface px-4 py-2">
@@ -276,7 +310,7 @@ export function TopBar({
         onRetryStages={onRetryStages}
       />
 
-      <ModeTabs liveTabId={liveTabId} livePanelId={livePanelId} />
+      <ModeTabs mode={mode} onModeChange={onModeChange} modeIds={modeIds} />
 
       <div className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-2">
         <UtcClock tMs={tMs} />

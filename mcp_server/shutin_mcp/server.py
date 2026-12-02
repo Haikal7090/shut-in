@@ -1,4 +1,4 @@
-"""SHUT-IN MCP server: the four P1 tools over ``shutin_core`` (Requirement 9.1).
+"""SHUT-IN MCP server: five tools over ``shutin_core`` (Requirements 9.1, 11.2).
 
 Built with the official MCP Python SDK (``mcp`` 1.x, ``FastMCP``). Every tool returns a
 :class:`~shutin_core.schemas.ToolEnvelope`: the core result unchanged, ``values`` (the result's
@@ -15,11 +15,17 @@ Tools
   plane.
 * ``assess_slip(plane_id, p_bh_psi, scenario="literature", mu=None, stage=None, t_utc=None)``:
   slip-tendency band over the SHmax range and ΔCFS on one plane at a given bottomhole pressure.
+* ``forecast_seismicity(v_add_bbl, rate_bpm, stage=None, t_utc=None, m_values=None)`` (P2): the
+  FORECAST what-if from data up to the clock: seismogenic index Σ, b, Mc, expected N(≥m) and
+  P(M ≥ m) for the added volume, and the post-shut-in Omori decay
+  (:meth:`StageRepository.forecast_at <shutin_core.repository.StageRepository.forecast_at>`).
 
 Stage selection when ``stage`` is omitted (:mod:`shutin_mcp.stages`): the stage whose replay window
 ``[t_start_utc, t_end_utc]`` contains the instant (latest start wins if windows overlap).
-``get_seismicity`` resolves from ``t_to`` first, then ``t_from``. ``assess_slip`` resolves from its
-optional ``t_utc``; without ``t_utc`` it uses ``demo.default_stage`` from ``config/app.yaml``.
+``get_seismicity`` resolves from ``t_to`` first, then ``t_from``. ``assess_slip`` and
+``forecast_seismicity`` resolve from their optional ``t_utc``; without ``t_utc`` they use
+``demo.default_stage`` from ``config/app.yaml`` (unless ``stage`` is given) and the end of that
+stage's replay window, recorded in ``sources["t_utc"]`` / ``sources["time_basis"]``.
 Plane ids (``Fault-0``, ``Fault-1``, ...) repeat across stages, so a plane is always looked up in
 one stage, never searched across stages.
 
@@ -49,8 +55,13 @@ from shutin_core.config import load_app_config, read_yaml
 from shutin_core.geomech.slip import assess_slip as core_assess_slip  # the tool is `assess_slip`
 from shutin_core.geomech.stress import load_stress_state
 from shutin_core.repository import StageRepository
+from shutin_core.forecast import DEFAULT_FORECAST_M_VALUES, MAX_RATE_BPM
 from shutin_core.schemas import (
+    FORECAST_MAX_M_VALUES,
+    FORECAST_MAX_V_ADD_BBL,
     FaultPlane,
+    ForecastMagnitude,
+    ForecastResult,
     ReplayState,
     SeismicStats,
     ShminScenario,
@@ -62,6 +73,7 @@ from shutin_core.seismic_stats import DEFAULT_N_BOOTSTRAP, window_stats
 
 from shutin_mcp.envelope import (
     fault_planes_envelope,
+    forecast_envelope,
     replay_state_envelope,
     seismicity_envelope,
     slip_envelope,
@@ -86,8 +98,10 @@ TOOL_NAMES: Final[tuple[str, ...]] = (
     "get_seismicity",
     "get_fault_planes",
     "assess_slip",
+    "forecast_seismicity",
 )
-"""The P1 tool names (tech.md, "MCP tools"). The Medium cites these names."""
+"""The tool names (tech.md, "MCP tools"): the four P1 tools and the P2 forecast. The Medium cites
+these names."""
 
 SEISMICITY_SEED: Final[int] = 0
 """Bootstrap seed for ``get_seismicity``: the same window always gives the same b uncertainty."""
@@ -159,11 +173,53 @@ OptionalInstant = Annotated[
     ),
 ]
 
+AddedVolume = Annotated[
+    float,
+    Field(
+        ge=0.0,
+        le=FORECAST_MAX_V_ADD_BBL,
+        allow_inf_nan=False,
+        description=f"Additional volume to pump in the what-if, in bbl, 0 to "
+        f"{FORECAST_MAX_V_ADD_BBL:,.0f}.",
+    ),
+]
+InjectionRate = Annotated[
+    float,
+    Field(
+        gt=0.0,
+        le=MAX_RATE_BPM,
+        allow_inf_nan=False,
+        description=f"Injection rate of the added volume in bpm (bbl/min), above 0 and at most "
+        f"{MAX_RATE_BPM:g}. It sets duration_min only: the seismogenic-index model depends on "
+        "volume, not rate.",
+    ),
+]
+ForecastMagnitudes = Annotated[
+    list[ForecastMagnitude] | None,
+    Field(
+        min_length=1,
+        max_length=FORECAST_MAX_M_VALUES,
+        description=f"Magnitudes Mw (-3 to 4, at most {FORECAST_MAX_M_VALUES}) to report expected "
+        "N(>=m) and P(M>=m) for. Omit for the defaults "
+        f"{', '.join(repr(m) for m in DEFAULT_FORECAST_M_VALUES)}.",
+    ),
+]
+ForecastInstant = Annotated[
+    UtcDatetime | None,
+    Field(
+        description="Replay clock (ISO 8601 with timezone): only events and injected volume at or "
+        "before it are used. Selects the stage when `stage` is omitted and is echoed as the "
+        "envelope t_utc. Omit to use the end of the stage replay window (demo.default_stage when "
+        "`stage` is omitted too)."
+    ),
+]
+
 # Concrete envelope types: their JSON schemas are the tools' output schemas.
 ReplayStateEnvelope = ToolEnvelope[ReplayState]
 SeismicityEnvelope = ToolEnvelope[SeismicStats]
 FaultPlanesEnvelope = ToolEnvelope[list[FaultPlane]]
 SlipEnvelope = ToolEnvelope[SlipAssessment]
+ForecastEnvelope = ToolEnvelope[ForecastResult]
 
 _READ_ONLY = ToolAnnotations(
     readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
@@ -330,6 +386,46 @@ def create_mcp_server(repository: StageRepository, *, name: str = SERVER_NAME) -
         return slip_envelope(
             assessment, choice=choice, t_utc=envelope_t_utc, t_utc_note=t_utc_note
         )
+
+    @server.tool(
+        name="forecast_seismicity",
+        title="Seismicity forecast for added injection (what-if)",
+        annotations=_READ_ONLY,
+        structured_output=True,
+    )
+    def forecast_seismicity(
+        v_add_bbl: AddedVolume,
+        rate_bpm: InjectionRate,
+        stage: OptionalStage = None,
+        t_utc: ForecastInstant = None,
+        m_values: ForecastMagnitudes = None,
+    ) -> ForecastEnvelope:
+        """FORECAST what-if: expected event count N(>=m) and probability P(M>=m) if v_add_bbl more
+        is pumped, using only the data up to t_utc.
+
+        The seismogenic index sigma, the b-value and Mc are estimated from the stage's events and
+        injected volume up to t_utc; N(>=m) = V_add * 10^(sigma - b*m) and P(M>=m) = 1 - exp(-N).
+        After shut-in a modified Omori decay n(t) = K/(c + t)^p is fitted, with the modelled rate
+        now and the expected remaining events over the horizon. sources.status and
+        sources.omori_status say which parts are available; unavailable numbers are absent from
+        values. Per-magnitude values are keyed m={m}.expected_n_ge_m and m={m}.prob_m_ge (e.g.
+        m=1.0.prob_m_ge). A statistical model of event counts, not a prediction of one event.
+        """
+        if t_utc is None:
+            choice = choose_stage(
+                repository, stage, default_stage=repository.app_cfg.demo.default_stage
+            )
+            clock = repository.bundle(choice.stage).t_end_utc
+            t_utc_note = (
+                "no t_utc given: end of the stage replay window, so the forecast uses the whole "
+                "stage catalogue and telemetry"
+            )
+        else:
+            choice = choose_stage(repository, stage, [("t_utc", t_utc)])
+            clock = t_utc
+            t_utc_note = "caller input: replay clock; only data at or before it is used"
+        result = repository.forecast_at(choice.stage, clock, v_add_bbl, rate_bpm, m_values)
+        return forecast_envelope(result, choice=choice, t_utc_note=t_utc_note)
 
     return server
 

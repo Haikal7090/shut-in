@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ForecastInput } from "./api/client";
 import type {
   FaultPlanesResponse,
+  ForecastResult,
   ProvenanceInfo,
   ReplayState,
   StageBundle,
@@ -22,6 +24,7 @@ const stub = vi.hoisted(() => ({
   getFaultPlanes: vi.fn(),
   getProvenance: vi.fn(),
   detectAlerts: vi.fn(),
+  postForecast: vi.fn(),
   postMediumAlert: vi.fn(),
   postMediumAsk: vi.fn(),
 }));
@@ -160,6 +163,26 @@ const PROVENANCE: ProvenanceInfo = {
   alignment: { offset_h: -5, n_pre_start_30min: 0, n_post_start_30min: 10, pre_start_ratio: 0, passed: true },
 };
 
+function forecastAt(input: ForecastInput): ForecastResult {
+  return {
+    status: "ok",
+    t_utc: new Date(Number(input.t_utc)).toISOString(),
+    stage: input.stage,
+    sigma: -0.5,
+    b: 1.1,
+    mc: -0.8,
+    n_ge_mc: 120,
+    rows: [{ m: 1, expected_n_ge_m: 0.04, prob_m_ge: 0.039 }],
+    v_inj_bbl_to_clock: 1_000,
+    v_add_bbl: input.v_add_bbl,
+    rate_bpm: input.rate_bpm,
+    duration_min: 16.7,
+    omori_status: "no_shut_in_yet",
+    parameters_used: {},
+    sources: {},
+  };
+}
+
 /** The top bar: the `<header>` around the wordmark (panels have `<header>`s of their own). */
 function topBar(): HTMLElement {
   const header = screen.getByRole("heading", { level: 1, name: "SHUT-IN" }).closest("header");
@@ -177,6 +200,7 @@ function serveDefaults() {
   stub.getFaultPlanes.mockResolvedValue(FAULT_PLANES);
   stub.getProvenance.mockResolvedValue(PROVENANCE);
   stub.detectAlerts.mockResolvedValue([]);
+  stub.postForecast.mockImplementation((input: ForecastInput) => Promise.resolve(forecastAt(input)));
 }
 
 beforeEach(() => {
@@ -198,7 +222,7 @@ describe("App", () => {
     expect(stub.getReplayState).not.toHaveBeenCalled();
   });
 
-  it("renders the wordmark, LIVE as the active tab and FORECAST / DEBRIEF disabled", async () => {
+  it("renders the wordmark, LIVE as the active tab, FORECAST selectable and DEBRIEF disabled", async () => {
     serveDefaults();
     render(<App />);
 
@@ -208,17 +232,65 @@ describe("App", () => {
     const tabs = within(screen.getByRole("tablist", { name: "Mode" }));
     const live = tabs.getByRole("tab", { name: "LIVE" });
     expect(live).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", live.id);
-    for (const [name, phase] of [
-      ["FORECAST", "P2"],
-      ["DEBRIEF", "P3"],
-    ] as const) {
-      const tab = tabs.getByRole("tab", { name });
-      expect(tab).toHaveAttribute("aria-selected", "false");
-      expect(tab).toHaveAttribute("aria-disabled", "true");
-      expect(tab).toHaveAccessibleDescription(`${phase} — coming soon`);
-    }
+    const panel = screen.getByRole("tabpanel");
+    expect(panel).toHaveAttribute("aria-labelledby", live.id);
+    expect(live).toHaveAttribute("aria-controls", panel.id);
+
+    const forecast = tabs.getByRole("tab", { name: "FORECAST" });
+    expect(forecast).toHaveAttribute("aria-selected", "false");
+    expect(forecast).not.toHaveAttribute("aria-disabled");
+    // Its panel exists (hidden), so aria-controls always resolves.
+    const forecastPanelId = forecast.getAttribute("aria-controls");
+    expect(forecastPanelId).not.toBeNull();
+    expect(document.getElementById(forecastPanelId ?? "")).not.toBeVisible();
+
+    const debrief = tabs.getByRole("tab", { name: "DEBRIEF" });
+    expect(debrief).toHaveAttribute("aria-selected", "false");
+    expect(debrief).toHaveAttribute("aria-disabled", "true");
+    expect(debrief).toHaveAccessibleDescription("P3 — coming soon");
     await screen.findByRole("button", { name: "Play" });
+    expect(stub.postForecast).not.toHaveBeenCalled();
+  });
+
+  it("switches to FORECAST without touching the clock, the left column or The Medium", async () => {
+    serveDefaults();
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Play" })).toBeInTheDocument();
+    const banner = within(topBar());
+    const clock = banner.getByRole("timer", { name: "Replay clock (UTC)" });
+    expect(clock).toHaveTextContent("16:30:00");
+    const medium = document.querySelector('[data-column="right"]');
+    expect(medium).not.toBeNull();
+
+    const tabs = within(banner.getByRole("tablist", { name: "Mode" }));
+    const forecast = tabs.getByRole("tab", { name: "FORECAST" });
+    fireEvent.click(forecast);
+
+    expect(forecast).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", forecast.id);
+    const forecastPanel = screen.getByRole("region", { name: "Forecast" });
+    expect(await within(forecastPanel).findByRole("table")).toBeInTheDocument();
+    expect(stub.postForecast).toHaveBeenCalledWith(
+      { stage: 3, t_utc: DEMO_MS, v_add_bbl: 500, rate_bpm: 30 },
+      expect.anything(),
+    );
+
+    // The shell state survives the switch: same clock, still paused, same Medium column element.
+    expect(clock).toHaveTextContent("16:30:00");
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+    expect(document.querySelector('[data-column="right"]')).toBe(medium);
+    expect(screen.getByRole("region", { name: "Geomechanics" })).toBeInTheDocument();
+    expect(document.querySelector('[data-column="centre"]')).toHaveAttribute("data-mode", "forecast");
+
+    const debrief = tabs.getByRole("tab", { name: "DEBRIEF" });
+    fireEvent.click(debrief);
+    expect(debrief).toHaveAttribute("aria-disabled", "true");
+    expect(debrief).toHaveAttribute("aria-selected", "false");
+    expect(forecast).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(tabs.getByRole("tab", { name: "LIVE" }));
+    expect(document.querySelector('[data-column="centre"]')).toHaveAttribute("data-mode", "live");
+    expect(clock).toHaveTextContent("16:30:00");
   });
 
   it("opens on Stage 3, paused at the bundle's demo start, with the provenance one click away", async () => {

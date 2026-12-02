@@ -26,6 +26,8 @@ import type {
   ApiPath,
   ErrorBody,
   FaultPlanesResponse,
+  ForecastRequest,
+  ForecastResult,
   HealthResponse,
   HttpMethod,
   MediumMessage,
@@ -68,6 +70,7 @@ export const API_ROUTES = {
   postSlip: { method: "POST", path: "/slip" },
   getSlipReplay: { method: "GET", path: "/slip/replay" },
   detectAlerts: { method: "POST", path: "/alerts/detect" },
+  postForecast: { method: "POST", path: "/forecast" },
   getProvenance: { method: "GET", path: "/provenance" },
   postMediumAlert: { method: "POST", path: "/medium/alert" },
   postMediumAsk: { method: "POST", path: "/medium/ask" },
@@ -118,6 +121,9 @@ export type AlertDetectInput = Omit<AlertDetectRequest, "scenario" | "t_prev_utc
   t_prev_utc: UtcInstant;
   t_utc: UtcInstant;
 };
+
+/** `POST /forecast` body with a `UtcInstant` clock; omit `m_values` for the server defaults. */
+export type ForecastInput = Omit<ForecastRequest, "t_utc"> & { t_utc: UtcInstant };
 
 /** `POST /medium/ask` body with a `UtcInstant` time; `scenario` may be omitted. */
 export type MediumAskInput = Omit<MediumQuestionRequest, "scenario" | "t_utc"> & {
@@ -462,6 +468,15 @@ export function createApiClient(options: string | ApiClientOptions = {}) {
         t_utc: toUtcIso(input.t_utc),
       };
       return (await call("detectAlerts", { ...options, body })).data;
+    },
+
+    /**
+     * `POST /forecast`: expected N(≥m) and P(M ≥ m) for an added volume, from the data up to
+     * `t_utc`, plus the post-shut-in Omori decay. Thin data is a 200 with a non-`ok` `status`.
+     */
+    async postForecast(input: ForecastInput, options: RequestOptions = {}): Promise<ForecastResult> {
+      const body: RouteBody<"postForecast"> = { ...input, t_utc: toUtcIso(input.t_utc) };
+      return (await call("postForecast", { ...options, body })).data;
     },
 
     /** `GET /provenance`: datasets, clock offset, stress sources, alignment result. */

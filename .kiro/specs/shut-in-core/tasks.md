@@ -488,7 +488,7 @@ Conventions for every task:
     - `web/src/components/ProvenancePanel.tsx` from `GET /provenance`: GDR 1379 and GDR 1558 (Dyer, Karvounis & Bethmann, Geo-Energie Suisse; CC-BY), the clock offset, the stress-value sources, and the alignment result
     - _Requirements: 3.3, 10.2, 10.2a, 10.2b, 10.2c_
 
-  - [-] 23.8 Wire the application layout
+  - [x] 23.8 Wire the application layout
     - `web/src/App.tsx` and `web/src/components/TopBar.tsx`: wordmark, stage selector, mode tabs (LIVE active; FORECAST and DEBRIEF disabled in P1), UTC clock, traffic light; left controls (~25 %), centre 3D cloud + charts (~50 %), right Medium panel (~25 %); provenance panel reachable from the top bar
     - Open on Stage 3, paused at `t_demo_start_utc` from the bundle
     - _Requirements: 4.1, 4.2, 10.1, 10.3_
@@ -516,30 +516,30 @@ Conventions for every task:
 
 ### Phase P2: FORECAST (stretch, optional; must not block P1)
 
-- [ ] 26. (Stretch P2) Implement the FORECAST what-if
-  - [~] 26.1 Implement `core/shutin_core/forecast.py`
+- [x] 26. (Stretch P2) Implement the FORECAST what-if
+  - [x] 26.1 Implement `core/shutin_core/forecast.py`
     - `seismogenic_index(n_ge_m, v_inj_bbl, b, m)` with `Σ = log10 N(≥M) − log10 V[m³] + b·M` (convert bbl → m³ at the boundary); `expected_n_ge_m(sigma, b, v_bbl, m)`; `prob_m_ge(n)` = `1 − exp(−N)`; `fit_omori(t_since_shut_in, rate)` for `n(t) = K/(c + t)^p`; `forecast(events_until_clock, frames_until_clock, v_add_bbl, rate_bpm, m_values) -> ForecastResult` using only data up to the replay clock
     - _Requirements: 11.1, 11.2, 11.3_
 
-  - [ ]* 26.2 Write property test for forecast monotonicity
+  - [x]* 26.2 Write property test for forecast monotonicity
     - **Deferred property P2 — Forecast monotonicity**
     - File `core/tests/properties/test_p2_forecast_monotonic.py`: expected N(≥M) non-decreasing in added volume and non-increasing in M
     - **Validates: Requirements 11.4**
 
-  - [ ]* 26.3 Write property test for forecast formulas
+  - [x]* 26.3 Write property test for forecast formulas
     - **Deferred property P2 — Forecast formulas**
     - File `core/tests/properties/test_p2_forecast_formulas.py`: Σ and G–R counts satisfy their defining relations; the Omori fit recovers K, c, p from seeded synthetic rates within tolerance
     - **Validates: Requirements 11.1, 11.2, 11.3**
 
-  - [~] 26.4 Expose the forecast through MCP and the API
+  - [x] 26.4 Expose the forecast through MCP and the API
     - Add the `forecast_seismicity(v_add_bbl, rate_bpm)` tool to `mcp_server/shutin_mcp/server.py`; add `api/shutin_api/routes/forecast.py` (`POST /forecast`) and register it in `main.py`; regenerate `web/openapi.json` and `web/src/types/api.d.ts`
     - _Requirements: 11.2_
 
-  - [~] 26.5 Implement the FORECAST tab
+  - [x] 26.5 Implement the FORECAST tab
     - `web/src/components/ForecastPanel.tsx`: inputs for added volume (bbl), rate (bpm) and magnitude m; shows expected N(≥M), P(M ≥ m) and the parameters used, all from the API; enable the FORECAST tab in `App.tsx`
     - _Requirements: 11.2, 11.3_
 
-- [~] 27. Checkpoint: P2
+- [x] 27. Checkpoint: P2
   - Ensure all tests pass, ask the user if questions arise.
 
 ### Phase P3: DEBRIEF (stretch, optional; must not block P1)

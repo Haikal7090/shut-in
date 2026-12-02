@@ -67,10 +67,13 @@ export type TimeRange = readonly [number, number];
 /**
  * A key-moment label is "near the right edge" when its moment lies in the last 40 % of the view
  * span. Sizing: the longest core label, "Largest event Mw 1.26 (low confidence)" (38 characters
- * of 10 px Inter, about 215 px with its shift and background), against a plot area of about
- * 550 px in the 1280 px minimum layout (half the width for the center column, minus the 72 px of
- * side margins): 215 / 550 ≈ 0.39. Staying at or below 0.5 also keeps a right-anchored label off
- * the left edge: it starts at 60 % of the span or later and needs at most 40 %.
+ * of 10 px Inter, about 215 px with its shift and background), against the plot area of the
+ * center column (half the viewport after the grid padding and gaps, minus the 2 px border and
+ * the 72 px of side margins): about 585 px at 1366 px (215 / 585 ≈ 0.37) and 540 px at 1280 px
+ * (≈ 0.40). At the 1024 px three-column minimum the plot is about 415 px and the label needs
+ * ≈ 0.52 of the span, so a left-anchored label for a moment between ≈ 48 % and 60 % of the span
+ * can run past the right edge. Staying at or below 0.5 also keeps a right-anchored label off the
+ * left edge: it starts at 60 % of the span or later and needs at most 40 % (52 % at 1024 px).
  */
 export const RIGHT_EDGE_LABEL_FRACTION = 0.4;
 

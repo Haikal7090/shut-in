@@ -6,7 +6,8 @@ per-stage indexes with the core functions, and answers every later request from 
 no physics itself: every number comes from a core function (``ReplayIndex``, ``fit_planes``,
 ``compute_key_moments``, ``build_stage_bundle``, ``bottomhole_pressure_psi``,
 ``hydrostatic_pore_pressure_psi``, ``assess_slip``, ``assess_slip_post_telemetry``,
-``angle_to_reference``). This module only selects which inputs go into those functions.
+``angle_to_reference``, ``forecast``). This module only selects which inputs go into those
+functions.
 
 Loading
 -------
@@ -92,6 +93,18 @@ Provenance (Requirements 3.3, 10.2, 10.2a, 10.2b)
   citation from ``config/stress_state.yaml`` with its source key and, for gradients, its
   verification level;
 * ``alignment``: the clock-alignment result stored in the manifest (Requirement 3.2).
+
+Forecast (Requirements 11.2, 11.3; P2)
+--------------------------------------
+:meth:`StageRepository.forecast_at` is the single entry point the REST route and the MCP tool
+call. It passes the stage's replay frames and events (check shots removed) to
+:func:`~shutin_core.forecast.forecast`, which keeps only the events, the cumulative volume and the
+telemetry at or before the clock. The shut-in time of the Omori part is found on those frames
+only, and only when the pumps are off at the clock (the causal rule in
+:mod:`shutin_core.forecast`); it can be earlier than the bundle's ``shut_in`` key moment, which
+uses the whole stage. Without ``m_values`` it reports
+:data:`~shutin_core.forecast.DEFAULT_FORECAST_M_VALUES`. It adds the dataset credits (GDR 1379
+telemetry, GDR 1558 catalogue, from the stage manifest) and the method to ``sources``.
 """
 
 from __future__ import annotations
@@ -108,6 +121,7 @@ from typing import Any, Final, get_args
 from shutin_core.bundle import build_stage_bundle
 from shutin_core.config import traffic_light_config
 from shutin_core.errors import UnknownPlaneError, UnknownStageError
+from shutin_core.forecast import DEFAULT_FORECAST_M_VALUES, forecast
 from shutin_core.geomech.planes import angle_to_reference, fit_planes
 from shutin_core.geomech.pressure import bottomhole_pressure_psi, hydrostatic_pore_pressure_psi
 from shutin_core.geomech.slip import MU_MAX, MU_MIN, assess_slip, assess_slip_post_telemetry
@@ -118,6 +132,7 @@ from shutin_core.schemas import (
     AlignmentResult,
     AppConfig,
     FaultPlane,
+    ForecastResult,
     LevelChangeEvent,
     ProvenanceInfo,
     ShminScenario,
@@ -148,6 +163,39 @@ STRESS_SOURCE_KEYS: Final[tuple[str, ...]] = (
 σhmin scenario and ``shmin_isip_upper_bound`` the ISIP-implied alternative (Requirement 8.2)."""
 
 _SCENARIOS: Final[tuple[str, ...]] = get_args(ShminScenario)
+
+_FORECAST_SOURCES: Final[dict[str, str]] = {
+    "method": (
+        "seismogenic index Σ = log10 N(≥Mc) − log10 V_inj[m³] + b·Mc from the events and the "
+        "injected volume up to the clock; Gutenberg–Richter N(≥m) = V_add[m³]·10^(Σ − b·m) for "
+        "the added volume; P(M ≥ m) = 1 − exp(−N) (Poisson); modified Omori n(t) = K/(c + t)^p "
+        "fitted to the post-shut-in rate of events at or above Mc (shutin_core.forecast)"
+    ),
+    "clock_filter": (
+        "only data at or before t_utc: events with origin_utc <= t_utc (check shots excluded), "
+        "the cumulative volume of the last telemetry frame at or before t_utc, and a shut-in time "
+        "detected on the telemetry frames at or before t_utc only, and only when the pumps are "
+        "off at t_utc (see sources.shut_in); frames after t_utc never change the result, so the "
+        "shut-in used can be earlier than the bundle's shut_in key moment"
+    ),
+    "rate_bpm": (
+        "caller input; it does not enter Σ or the Gutenberg–Richter count (the model depends on "
+        "volume only) and sets duration_min = v_add_bbl / rate_bpm"
+    ),
+    "event_selection": (
+        "every non-check-shot event with a magnitude, all location tiers: low-confidence "
+        "(Boot msmx) events are included and their magnitudes are approximate"
+    ),
+}
+"""Forecast sources added by :meth:`StageRepository.forecast_at`, next to the dataset credits."""
+
+
+def _dataset_credit(datasets: Sequence[str], gdr_number: str) -> str:
+    """The manifest credit of one GDR submission, or every credit when it is not listed."""
+    for credit in datasets:
+        if f"submission {gdr_number}" in credit or f"GDR {gdr_number}" in credit:
+            return credit
+    return " | ".join(datasets)
 
 
 # ---- Per-stage cache ----------------------------------------------------------------------------
@@ -548,6 +596,68 @@ class StageRepository:
             )
             results.extend((lower, upper))
         return results
+
+    # ---- Forecast (P2) --------------------------------------------------------------------------
+
+    def forecast_at(
+        self,
+        stage: int,
+        t_utc: datetime,
+        v_add_bbl: float,
+        rate_bpm: float,
+        m_values: Sequence[float] | None = None,
+    ) -> ForecastResult:
+        """FORECAST what-if for ``stage`` at the replay clock ``t_utc`` (Requirements 11.2, 11.3).
+
+        Calls :func:`~shutin_core.forecast.forecast` with the stage's replay frames and events;
+        only the data at or before ``t_utc`` is used, including for the shut-in time (known only
+        when the pumps are off at ``t_utc``; ``shut_in_utc`` on the result). A thin data window is
+        not an error: the result carries ``status`` and ``omori_status`` instead. ``sources``
+        gets the dataset credits (``telemetry_dataset``, ``catalogue_dataset``), ``method``,
+        ``clock_filter``, ``event_selection``, ``rate_bpm`` and ``m_values`` on top of the keys
+        ``forecast`` sets (among them ``shut_in``, the causal shut-in rule).
+
+        Args:
+            stage: A loaded stage number.
+            t_utc: Replay clock, timezone-aware.
+            v_add_bbl: Added volume of the what-if (bbl), >= 0.
+            rate_bpm: Injection rate of the added volume (bbl/min), in ``(0, 120]``.
+            m_values: Magnitudes to report; ``None`` uses
+                :data:`~shutin_core.forecast.DEFAULT_FORECAST_M_VALUES`.
+
+        Returns:
+            The :class:`~shutin_core.schemas.ForecastResult` with ``stage`` set.
+
+        Raises:
+            UnknownStageError: The stage is not loaded.
+            ValueError: ``t_utc`` is naive, or ``v_add_bbl``, ``rate_bpm`` or ``m_values`` is
+                invalid (see :func:`~shutin_core.forecast.forecast`).
+        """
+        data = self._stage(stage)
+        m_list = DEFAULT_FORECAST_M_VALUES if m_values is None else tuple(m_values)
+        result = forecast(
+            data.replay.events,
+            data.replay.frames,
+            v_add_bbl,
+            rate_bpm,
+            m_list,
+            t_utc=t_utc,
+            stage=stage,
+        )
+        datasets = data.manifest.datasets
+        m_note = (
+            "default magnitudes (shutin_core.forecast.DEFAULT_FORECAST_M_VALUES)"
+            if m_values is None
+            else "caller input"
+        )
+        sources = {
+            **result.sources,
+            **_FORECAST_SOURCES,
+            "m_values": m_note,
+            "telemetry_dataset": _dataset_credit(datasets, "1379"),
+            "catalogue_dataset": _dataset_credit(datasets, "1558"),
+        }
+        return result.model_copy(update={"sources": sources})
 
 
 def _check_mu(mu: Any) -> float:

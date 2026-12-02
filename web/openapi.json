@@ -363,6 +363,298 @@
         "title": "FieldError",
         "type": "object"
       },
+      "ForecastMagnitudeRow": {
+        "description": "One requested magnitude and its forecast under the seismogenic-index + G–R model.\n\nA list of these rows replaces the two ``dict[float, float]`` maps of the original design\n(``expected_n_ge_m`` and ``prob_m_ge``): JSON object keys are strings, so the dicts serialised\nas ``{\"1.0\": ...}`` and made an awkward TypeScript contract. The design field names are kept as\nthe row fields below. Rows are sorted by ``m`` ascending.",
+        "properties": {
+          "expected_n_ge_m": {
+            "title": "Expected N Ge M",
+            "type": "number"
+          },
+          "m": {
+            "title": "M",
+            "type": "number"
+          },
+          "prob_m_ge": {
+            "title": "Prob M Ge",
+            "type": "number"
+          }
+        },
+        "required": [
+          "m",
+          "expected_n_ge_m",
+          "prob_m_ge"
+        ],
+        "title": "ForecastMagnitudeRow",
+        "type": "object"
+      },
+      "ForecastRequest": {
+        "description": "``POST /forecast``: FORECAST what-if for one stage at a replay clock (Requirement 11.2).\n\nOnly data at or before ``t_utc`` is used. ``m_values`` omitted (or ``null``) reports\n``shutin_core.forecast.DEFAULT_FORECAST_M_VALUES``. A thin data window is a 200 response with\na non-``ok`` ``status``; invalid fields are a 422.",
+        "properties": {
+          "m_values": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 4.0,
+                  "minimum": -3.0,
+                  "type": "number"
+                },
+                "maxItems": 10,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "M Values"
+          },
+          "rate_bpm": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 120.0,
+            "title": "Rate Bpm",
+            "type": "number"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          },
+          "v_add_bbl": {
+            "maximum": 50000.0,
+            "minimum": 0.0,
+            "title": "V Add Bbl",
+            "type": "number"
+          }
+        },
+        "required": [
+          "stage",
+          "t_utc",
+          "v_add_bbl",
+          "rate_bpm"
+        ],
+        "title": "ForecastRequest",
+        "type": "object"
+      },
+      "ForecastResult": {
+        "description": "FORECAST what-if result (Requirement 11), every number computed in ``shutin_core.forecast``.\n\nThe seismogenic-index + Gutenberg–Richter part (``sigma``, ``b``, ``rows``) and the post-shut-in\nOmori part (``omori_params`` and the ``omori_*`` fields) each carry their own status so the UI\ncan show whichever part the data supports. Both parts avoid ``NaN``/``inf``: an unavailable\nvalue is ``None`` with a machine-readable status, never a sentinel number. ``sigma`` and ``b``\nare widened from the original design to ``float | None`` for the unavailable case.",
+        "properties": {
+          "b": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "B"
+          },
+          "duration_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Min"
+          },
+          "mc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mc"
+          },
+          "n_ge_mc": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Ge Mc"
+          },
+          "omori_curve": {
+            "items": {
+              "$ref": "#/components/schemas/OmoriCurvePoint"
+            },
+            "title": "Omori Curve",
+            "type": "array"
+          },
+          "omori_expected_remaining": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omori Expected Remaining"
+          },
+          "omori_horizon_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omori Horizon H"
+          },
+          "omori_params": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omori Params"
+          },
+          "omori_rate_now_per_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omori Rate Now Per H"
+          },
+          "omori_status": {
+            "default": "no_shut_in_yet",
+            "enum": [
+              "ok",
+              "no_shut_in_yet",
+              "insufficient_data"
+            ],
+            "title": "Omori Status",
+            "type": "string"
+          },
+          "omori_t_now_h": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Omori T Now H"
+          },
+          "parameters_used": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Parameters Used",
+            "type": "object"
+          },
+          "rate_bpm": {
+            "default": 0.0,
+            "title": "Rate Bpm",
+            "type": "number"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastMagnitudeRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "shut_in_utc": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shut In Utc"
+          },
+          "sigma": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma"
+          },
+          "sources": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "object"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "insufficient_events",
+              "no_injected_volume"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          },
+          "v_add_bbl": {
+            "default": 0.0,
+            "title": "V Add Bbl",
+            "type": "number"
+          },
+          "v_inj_bbl_to_clock": {
+            "default": 0.0,
+            "title": "V Inj Bbl To Clock",
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "t_utc",
+          "sigma",
+          "b"
+        ],
+        "title": "ForecastResult",
+        "type": "object"
+      },
       "HealthResponse": {
         "description": "``GET /health``: whether stage data is loaded. Carries no physics values.",
         "properties": {
@@ -562,6 +854,25 @@
           "question"
         ],
         "title": "MediumQuestionRequest",
+        "type": "object"
+      },
+      "OmoriCurvePoint": {
+        "description": "One sample of the fitted Omori decay ``n(t) = K / (c + t)^p``, for the UI to draw the curve.",
+        "properties": {
+          "rate_per_h": {
+            "title": "Rate Per H",
+            "type": "number"
+          },
+          "t_h_since_shut_in": {
+            "title": "T H Since Shut In",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t_h_since_shut_in",
+          "rate_per_h"
+        ],
+        "title": "OmoriCurvePoint",
         "type": "object"
       },
       "ProvenanceInfo": {
@@ -1655,6 +1966,88 @@
         "summary": "Get Fault Planes",
         "tags": [
           "geomechanics"
+        ]
+      }
+    },
+    "/forecast": {
+      "post": {
+        "description": "FORECAST what-if at a replay clock: expected N(≥m) and P(M ≥ m) for an added volume.\n\nUses only the stage's events and injected volume at or before ``t_utc``. ``rate_bpm`` does not\nenter the seismogenic-index model; it sets ``duration_min``. Omit ``m_values`` for the default\nmagnitudes (``shutin_core.forecast.DEFAULT_FORECAST_M_VALUES``). A thin data window answers\n200 with a non-``ok`` ``status`` or ``omori_status``.",
+        "operationId": "post_forecast_forecast_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForecastRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Post Forecast",
+        "tags": [
+          "forecast"
         ]
       }
     },

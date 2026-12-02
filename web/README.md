@@ -35,8 +35,8 @@ Exit code 2 means no usable Python or the API cannot be imported.
   here.
 - `src/api/client.ts`: `createApiClient()` (or the shared `api` instance) with one typed wrapper
   per route: `health`, `listStages`, `getBundle`, `getReplayState`, `getSeismicity`,
-  `getFaultPlanes`, `postSlip`, `getSlipReplay`, `detectAlerts`, `getProvenance`,
-  `postMediumAlert`, `postMediumAsk`. The base URL comes from `VITE_API_BASE_URL` (default
+  `getFaultPlanes`, `postSlip`, `getSlipReplay`, `detectAlerts`, `postForecast`,
+  `getProvenance`, `postMediumAlert`, `postMediumAsk`. The base URL comes from `VITE_API_BASE_URL` (default
   `http://localhost:8000`; an empty string means same origin). Times are epoch ms, `Date`, or
   timezone-aware ISO strings, and numbers and Dates are sent as `Z`-suffixed UTC. Every call
   accepts `{ signal, timeoutMs }`. Medium calls default to a 20 s timeout and also return
@@ -60,21 +60,68 @@ Exit code 2 means no usable Python or the API cannot be imported.
   `GET /replay/state` and `GET /slip/replay`, throttled to one poll per 500 ms with one request
   in flight per endpoint. It never blocks the clock and keeps the last good values on error.
 
-## App shell (LIVE mode)
+## App shell (LIVE and FORECAST modes)
 
 - `src/App.tsx` owns the page state: the stage (user choice, else `default_stage` from
-  `GET /stages` via `src/replay/useStages.ts`, else 3 while that is pending), the σhmin scenario,
-  one `useStageBundle`, the `useReplayClock` (opens paused at the bundle's `t_demo_start_utc`; a
-  stage switch resets it there), `useReplayState`, and The Medium (`useMediumFeed` +
-  `useAlertLoop`). Until a bundle is loaded, `useReplayState` gets an idle client, so nothing
-  polls a placeholder time. Loading and errors replace only the body; the top bar stays usable.
-- Layout: `src/components/TopBar.tsx` (wordmark, stage toggles, `role="tablist"` mode tabs with
-  FORECAST/DEBRIEF `aria-disabled`, `role="timer"` UTC clock, compact traffic light, "Data
-  provenance" button opening `ProvenanceDialog`, a native `<dialog>`). Below it a CSS grid:
-  left ≈ 25 % (replay controls, scrubber, `LiveMetrics`, geomechanics, `StageFacts`), centre
-  ≈ 50 % (3D cloud over the charts), right ≈ 25 % (The Medium). The three columns sit side by
-  side and scroll independently from 1024 px (`lg`), so standard laptop and screen-recording
-  viewports show all three; below that the page scrolls and The Medium moves under the other two.
+  `GET /stages` via `src/replay/useStages.ts`, else 3 while that is pending), the mode (`live` |
+  `forecast`), the σhmin scenario, the last valid FORECAST inputs, one `useStageBundle`, the
+  `useReplayClock` (opens paused at the bundle's `t_demo_start_utc`; a stage switch resets it
+  there), `useReplayState`, and The Medium (`useMediumFeed` + `useAlertLoop`). Until a bundle is
+  loaded, `useReplayState` gets an idle client, so nothing polls a placeholder time. Loading and
+  errors replace only the body; the top bar stays usable.
+- Layout: `src/components/TopBar.tsx` (wordmark, stage toggles, `role="tablist"` mode tabs,
+  `role="timer"` UTC clock, compact traffic light, "Data provenance" button opening
+  `ProvenanceDialog`, a native `<dialog>`). Below it a CSS grid: left ≈ 25 % (replay controls,
+  scrubber, `LiveMetrics`, geomechanics, `StageFacts`), centre ≈ 50 %, right ≈ 25 % (The Medium).
+  The three columns sit side by side and scroll independently from 1024 px (`lg`), so standard
+  laptop and screen-recording viewports show all three; below that the page scrolls and The
+  Medium moves under the other two.
+- **Mode tabs** are a controlled tablist (`mode`, `onModeChange`, a tab and panel id per enabled
+  mode). LIVE and FORECAST are selectable (`aria-selected`, `aria-controls`, roving `tabIndex`);
+  ←/→, Home and End move focus over all tabs and select the enabled one they land on. DEBRIEF
+  (P3) stays focusable with `aria-disabled="true"`, a P3 badge and a "P3 — coming soon"
+  description. One `role="tabpanel"` element holds the body and takes the selected mode's ids;
+  the other mode gets an empty `hidden` panel so `aria-controls` always resolves.
+- **A mode switch swaps only the centre column**: LIVE shows the 3D cloud over the charts,
+  FORECAST shows `ForecastPanel`. The left column (geomechanics in every mode) and The Medium
+  stay mounted, and the clock, the alert loop and the Medium feed live in the shell, so a switch
+  never resets or pauses them. The cloud and the charts unmount in FORECAST (Plotly purged) and
+  redraw on return.
+
+## FORECAST mode
+
+- `src/components/ForecastPanel.tsx` (parts in `src/components/forecast/`): operator inputs for
+  added volume (bbl), pump rate (bpm) and magnitude thresholds (Mw, comma-separated, up to 10, or
+  "Use the core defaults", which omits `m_values`). It shows what `POST /forecast` returned: Σ,
+  b, Mc and N(≥Mc) as metric cards with source tooltips; a table of expected N(≥m) and
+  P(M ≥ m) per threshold; the injection scenario used (volume to the clock, added volume, rate,
+  pumping time); after shut-in, the Omori K, c, p, rate now, expected count over the horizon,
+  the shut-in used (exactly as the result gives it) and a decay chart; and a collapsible
+  "Parameters and sources" list of `parameters_used` and `sources`. No physics runs in the
+  browser: every number is a result field, only rounded for display.
+- `src/forecast/useForecast.ts`: one request in flight; at once on mount and on a stage change;
+  400 ms after the last input change or paused clock move (aborting the request in flight);
+  at most every 5 s of wall time while playing (waiting for a slow request instead of aborting
+  it). Errors never throw into render and the last good result stays, labelled; `retry()`.
+  It reports the clock and inputs the result was computed for, so the panel can show "Computed
+  at HH:MM:SS UTC" and a "Stale · clock moved" badge.
+- `src/forecast/inputs.ts`: the default inputs (500 bbl, 30 bpm, core-default magnitudes; operator
+  inputs, not results), the client-side bounds (mirroring `ForecastRequest`; `inputs.test.ts`
+  checks them against `openapi.json`) and the field parsing. Invalid fields block the request
+  and say why; the API's 422 field messages are shown as well.
+- `src/forecast/format.ts`: display rules that keep significant figures, so a tiny expected count
+  never reads as 0: exactly 0 → "0"; ≥ 10^sig → integer; 0.001 ≤ |v| < 10^sig → `sig`
+  significant figures; below 0.001 → "4.2 × 10⁻⁵". Expected counts use 3 significant figures
+  from 1 up and 2 below; probabilities are percentages, "> 99.9" from 99.95 %, one decimal from
+  10 %, else 2 significant figures.
+- `src/forecast/omoriFigure.ts`: the decay chart from `omori_curve` (log y axis, events ≥ Mc per
+  hour against hours since shut-in), a "now" line at `omori_t_now_h` and the forecast window
+  shaded up to the last curve point. Token colors, no animation.
+- Honesty copy is always visible: a model estimate (seismogenic index + Gutenberg–Richter, Omori
+  after shut-in) computed by shutin_core from data up to the replay clock, not a regulatory
+  forecast, plus the core's `sources.event_selection` note that low-confidence events count with
+  approximate magnitudes. `insufficient_events`, `no_injected_volume` and the Omori statuses get a
+  plain explanation and no numbers.
 - Metric values at the cursor (`src/replay/cursorValues.ts`): the server replay state when it is
   for the exact instant on screen (i.e. paused), otherwise the downsampled bundle frame at the
   cursor (playing or scrubbing), with the source and instant in each card's tooltip. Window max

@@ -489,13 +489,115 @@ class ToolEnvelope(BaseModel, Generic[ResultT]):
 # --------------------------------------------------------------------------------------------
 
 
+ForecastStatus = Literal["ok", "insufficient_events", "no_injected_volume"]
+"""Status of the seismogenic-index + Gutenberg–Richter part of a forecast.
+
+``ok``: Σ, b and the per-magnitude rows are populated. ``insufficient_events``: fewer than the
+b-value minimum of events with a magnitude up to the clock, so Σ and b are ``None`` and ``rows`` is
+empty. ``no_injected_volume``: no cumulative injected volume up to the clock, so Σ (which needs
+``log10 V``) is undefined; Σ, b and ``rows`` are empty. The forecast raises ``ValueError`` only for
+invalid inputs (bad rate, volume, magnitudes or clock), never for a thin data window."""
+
+OmoriStatus = Literal["ok", "no_shut_in_yet", "insufficient_data"]
+"""Status of the post-shut-in Omori part of a forecast.
+
+``ok``: the decay was fitted and ``omori_params`` plus the ``omori_*`` fields are populated.
+``no_shut_in_yet``: as known at the clock there is no shut-in yet (the pumps are running at the
+clock, they never ran, or the clock is at the shut-in instant), so there is no post-shut-in decay
+to fit. ``insufficient_data``: shut-in has passed but too few post-shut-in events or bins to fit."""
+
+
+class ForecastMagnitudeRow(BaseModel):
+    """One requested magnitude and its forecast under the seismogenic-index + G–R model.
+
+    A list of these rows replaces the two ``dict[float, float]`` maps of the original design
+    (``expected_n_ge_m`` and ``prob_m_ge``): JSON object keys are strings, so the dicts serialised
+    as ``{"1.0": ...}`` and made an awkward TypeScript contract. The design field names are kept as
+    the row fields below. Rows are sorted by ``m`` ascending.
+    """
+
+    m: float  # magnitude threshold (Mw)
+    expected_n_ge_m: float  # E[N(>=m)] for the added volume, >= 0
+    prob_m_ge: float  # P(M >= m) = 1 - exp(-E[N(>=m)]); in [0, 1], saturates to 1.0 for large E[N]
+
+
+class OmoriCurvePoint(BaseModel):
+    """One sample of the fitted Omori decay ``n(t) = K / (c + t)^p``, for the UI to draw the curve."""
+
+    t_h_since_shut_in: float  # hours since shut-in
+    rate_per_h: float  # modelled event rate at that time (events per hour), >= 0
+
+
 class ForecastResult(BaseModel):  # P2 only; not built in P1
-    sigma: float  # seismogenic index
-    b: float
-    expected_n_ge_m: dict[float, float]  # m -> E[N(>=m)]
-    prob_m_ge: dict[float, float]  # m -> P(M>=m)
-    omori_params: dict[str, float] | None  # K, c, p after shut-in
-    parameters_used: dict[str, float]
+    """FORECAST what-if result (Requirement 11), every number computed in ``shutin_core.forecast``.
+
+    The seismogenic-index + Gutenberg–Richter part (``sigma``, ``b``, ``rows``) and the post-shut-in
+    Omori part (``omori_params`` and the ``omori_*`` fields) each carry their own status so the UI
+    can show whichever part the data supports. Both parts avoid ``NaN``/``inf``: an unavailable
+    value is ``None`` with a machine-readable status, never a sentinel number. ``sigma`` and ``b``
+    are widened from the original design to ``float | None`` for the unavailable case.
+    """
+
+    status: ForecastStatus
+    t_utc: UtcDatetime  # replay clock the forecast was computed at
+    stage: int | None = None
+
+    # Seismogenic index + Gutenberg–Richter (estimated at M = Mc, from data up to the clock).
+    sigma: float | None  # seismogenic index Σ at Mc; None unless status == "ok"
+    b: float | None  # Aki–Utsu b-value up to the clock; None unless status == "ok"
+    mc: float | None = None  # magnitude of completeness used for Σ and b
+    n_ge_mc: int | None = None  # events with M >= Mc up to the clock (the N in Σ)
+    rows: list[ForecastMagnitudeRow] = Field(default_factory=list)  # per-requested-m forecast
+
+    # Injection scenario.
+    v_inj_bbl_to_clock: float = 0.0  # cumulative injected volume up to the clock (bbl)
+    v_add_bbl: float = 0.0  # additional volume in the what-if (bbl)
+    rate_bpm: float = 0.0  # injection rate in the what-if (bbl/min)
+    duration_min: float | None = None  # v_add_bbl / rate_bpm (minutes); None when v_add_bbl == 0
+
+    # Post-shut-in Omori decay.
+    omori_status: OmoriStatus = "no_shut_in_yet"
+    omori_params: dict[str, float] | None = None  # {"k", "c", "p"} after shut-in; None otherwise
+    omori_rate_now_per_h: float | None = None  # modelled rate at the clock (events/h)
+    omori_expected_remaining: float | None = None  # expected events over omori_horizon_h
+    omori_horizon_h: float | None = None  # forecast horizon the remaining count is integrated over
+    omori_curve: list[OmoriCurvePoint] = Field(default_factory=list)  # decay samples for the UI
+    # Shut-in time the forecast used, as known at the clock (only telemetry at or before t_utc,
+    # and only when the pumps are off at t_utc); None when omori_status == "no_shut_in_yet".
+    shut_in_utc: UtcDatetime | None = None
+    # Hours from shut_in_utc to t_utc, the "now" position on omori_curve (t_h_since_shut_in);
+    # filled only when omori_status == "ok".
+    omori_t_now_h: float | None = None
+
+    parameters_used: dict[str, float] = Field(default_factory=dict)  # flat numeric parameters
+    sources: dict[str, str] = Field(default_factory=dict)  # where each input/number came from
+
+
+FORECAST_MAX_V_ADD_BBL = 50_000.0
+"""Largest added volume ``POST /forecast`` and ``forecast_seismicity`` accept (bbl)."""
+
+FORECAST_MAX_M_VALUES = 10
+"""Most magnitudes one forecast request may ask for."""
+
+ForecastMagnitude = Annotated[float, Field(ge=-3.0, le=4.0, allow_inf_nan=False)]
+"""A magnitude threshold (Mw) a forecast reports, in the valid range −3 to 4."""
+
+
+class ForecastRequest(BaseModel):
+    """``POST /forecast``: FORECAST what-if for one stage at a replay clock (Requirement 11.2).
+
+    Only data at or before ``t_utc`` is used. ``m_values`` omitted (or ``null``) reports
+    ``shutin_core.forecast.DEFAULT_FORECAST_M_VALUES``. A thin data window is a 200 response with
+    a non-``ok`` ``status``; invalid fields are a 422.
+    """
+
+    stage: int  # unknown stage -> 404
+    t_utc: UtcDatetime  # replay clock; naive -> 422
+    v_add_bbl: float = Field(ge=0.0, le=FORECAST_MAX_V_ADD_BBL, allow_inf_nan=False)
+    rate_bpm: float = Field(gt=0.0, le=120.0, allow_inf_nan=False)  # bbl/min of the added volume
+    m_values: list[ForecastMagnitude] | None = Field(
+        default=None, min_length=1, max_length=FORECAST_MAX_M_VALUES
+    )
 
 
 # --------------------------------------------------------------------------------------------

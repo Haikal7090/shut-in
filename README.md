@@ -164,7 +164,8 @@ npm --prefix web run check:types
 ## Register the MCP server in Kiro
 
 The MCP server (`python -m shutin_mcp`, stdio) exposes `get_replay_state`, `get_seismicity`,
-`get_fault_planes` and `assess_slip` over the processed slices. The same server answers The Medium
+`get_fault_planes`, `assess_slip` and the P2 what-if `forecast_seismicity` over the processed
+slices. The same server answers The Medium
 inside the app, so Kiro can query the real FORGE data while you develop (for example, "what is
 the b-value of the verified Stage 3 events?").
 
@@ -179,14 +180,20 @@ Create `.kiro/settings/mcp.json` with this content (it is the snippet from
       "args": ["-m", "shutin_mcp"],
       "env": { "SHUTIN_DATA_DIR": "data/processed" },
       "disabled": false,
-      "autoApprove": ["get_replay_state", "get_seismicity", "get_fault_planes", "assess_slip"]
+      "autoApprove": [
+        "get_replay_state",
+        "get_seismicity",
+        "get_fault_planes",
+        "assess_slip",
+        "forecast_seismicity"
+      ]
     }
   }
 }
 ```
 
 `python` must be the project venv's interpreter: start Kiro from the activated `.venv`, or set
-`command` to the venv's absolute `python` path. All four tools are read-only.
+`command` to the venv's absolute `python` path. All five tools are read-only.
 
 ## Deploy
 

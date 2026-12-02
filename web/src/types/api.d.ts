@@ -53,6 +53,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Forecast
+         * @description FORECAST what-if at a replay clock: expected N(≥m) and P(M ≥ m) for an added volume.
+         *
+         *     Uses only the stage's events and injected volume at or before ``t_utc``. ``rate_bpm`` does not
+         *     enter the seismogenic-index model; it sets ``duration_min``. Omit ``m_values`` for the default
+         *     magnitudes (``shutin_core.forecast.DEFAULT_FORECAST_M_VALUES``). A thin data window answers
+         *     200 with a non-``ok`` ``status`` or ``omori_status``.
+         */
+        post: operations["post_forecast_forecast_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -455,6 +480,127 @@ export interface components {
             message: string;
         };
         /**
+         * ForecastMagnitudeRow
+         * @description One requested magnitude and its forecast under the seismogenic-index + G–R model.
+         *
+         *     A list of these rows replaces the two ``dict[float, float]`` maps of the original design
+         *     (``expected_n_ge_m`` and ``prob_m_ge``): JSON object keys are strings, so the dicts serialised
+         *     as ``{"1.0": ...}`` and made an awkward TypeScript contract. The design field names are kept as
+         *     the row fields below. Rows are sorted by ``m`` ascending.
+         */
+        ForecastMagnitudeRow: {
+            /** Expected N Ge M */
+            expected_n_ge_m: number;
+            /** M */
+            m: number;
+            /** Prob M Ge */
+            prob_m_ge: number;
+        };
+        /**
+         * ForecastRequest
+         * @description ``POST /forecast``: FORECAST what-if for one stage at a replay clock (Requirement 11.2).
+         *
+         *     Only data at or before ``t_utc`` is used. ``m_values`` omitted (or ``null``) reports
+         *     ``shutin_core.forecast.DEFAULT_FORECAST_M_VALUES``. A thin data window is a 200 response with
+         *     a non-``ok`` ``status``; invalid fields are a 422.
+         */
+        ForecastRequest: {
+            /** M Values */
+            m_values?: number[] | null;
+            /** Rate Bpm */
+            rate_bpm: number;
+            /** Stage */
+            stage: number;
+            /**
+             * T Utc
+             * Format: date-time
+             */
+            t_utc: string;
+            /** V Add Bbl */
+            v_add_bbl: number;
+        };
+        /**
+         * ForecastResult
+         * @description FORECAST what-if result (Requirement 11), every number computed in ``shutin_core.forecast``.
+         *
+         *     The seismogenic-index + Gutenberg–Richter part (``sigma``, ``b``, ``rows``) and the post-shut-in
+         *     Omori part (``omori_params`` and the ``omori_*`` fields) each carry their own status so the UI
+         *     can show whichever part the data supports. Both parts avoid ``NaN``/``inf``: an unavailable
+         *     value is ``None`` with a machine-readable status, never a sentinel number. ``sigma`` and ``b``
+         *     are widened from the original design to ``float | None`` for the unavailable case.
+         */
+        ForecastResult: {
+            /** B */
+            b: number | null;
+            /** Duration Min */
+            duration_min?: number | null;
+            /** Mc */
+            mc?: number | null;
+            /** N Ge Mc */
+            n_ge_mc?: number | null;
+            /** Omori Curve */
+            omori_curve?: components["schemas"]["OmoriCurvePoint"][];
+            /** Omori Expected Remaining */
+            omori_expected_remaining?: number | null;
+            /** Omori Horizon H */
+            omori_horizon_h?: number | null;
+            /** Omori Params */
+            omori_params?: {
+                [key: string]: number;
+            } | null;
+            /** Omori Rate Now Per H */
+            omori_rate_now_per_h?: number | null;
+            /**
+             * Omori Status
+             * @default no_shut_in_yet
+             * @enum {string}
+             */
+            omori_status: "ok" | "no_shut_in_yet" | "insufficient_data";
+            /** Omori T Now H */
+            omori_t_now_h?: number | null;
+            /** Parameters Used */
+            parameters_used?: {
+                [key: string]: number;
+            };
+            /**
+             * Rate Bpm
+             * @default 0
+             */
+            rate_bpm: number;
+            /** Rows */
+            rows?: components["schemas"]["ForecastMagnitudeRow"][];
+            /** Shut In Utc */
+            shut_in_utc?: string | null;
+            /** Sigma */
+            sigma: number | null;
+            /** Sources */
+            sources?: {
+                [key: string]: string;
+            };
+            /** Stage */
+            stage?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "insufficient_events" | "no_injected_volume";
+            /**
+             * T Utc
+             * Format: date-time
+             */
+            t_utc: string;
+            /**
+             * V Add Bbl
+             * @default 0
+             */
+            v_add_bbl: number;
+            /**
+             * V Inj Bbl To Clock
+             * @default 0
+             */
+            v_inj_bbl_to_clock: number;
+        };
+        /**
          * HealthResponse
          * @description ``GET /health``: whether stage data is loaded. Carries no physics values.
          */
@@ -539,6 +685,16 @@ export interface components {
              * Format: date-time
              */
             t_utc: string;
+        };
+        /**
+         * OmoriCurvePoint
+         * @description One sample of the fitted Omori decay ``n(t) = K / (c + t)^p``, for the UI to draw the curve.
+         */
+        OmoriCurvePoint: {
+            /** Rate Per H */
+            rate_per_h: number;
+            /** T H Since Shut In */
+            t_h_since_shut_in: number;
         };
         /** ProvenanceInfo */
         ProvenanceInfo: {
@@ -994,6 +1150,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FaultPlanesResponse"];
+                };
+            };
+            /** @description Rejected argument, or the stress config blocks it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown stage or fault plane */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A request field is missing or invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Server data unreadable, or unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stage data is still loading */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_forecast_forecast_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForecastRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForecastResult"];
                 };
             };
             /** @description Rejected argument, or the stress config blocks it */

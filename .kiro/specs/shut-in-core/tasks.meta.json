@@ -875,6 +875,21 @@
         "executionId": "eeac7a75-e4a6-437b-ad1b-12527e97ed2f",
         "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
         "timestamp": 1796122451415
+      },
+      {
+        "executionId": "cbb95c7e-698a-4495-b1c1-3c4110a99de9",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796186795996
+      },
+      {
+        "executionId": "cbb95c7e-698a-4495-b1c1-3c4110a99de9",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796186816881
+      },
+      {
+        "executionId": "cbb95c7e-698a-4495-b1c1-3c4110a99de9",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796199758651
       }
     ],
     "24.1 Add deployment configuration (files only; deploying is outside this plan)": [
@@ -933,6 +948,26 @@
         "executionId": "ebd5e588-8d1a-431b-8e0c-3e192b2c50e2",
         "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
         "timestamp": 1796018817227
+      },
+      {
+        "executionId": "cbb95c7e-698a-4495-b1c1-3c4110a99de9",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796186797477
+      },
+      {
+        "executionId": "cbb95c7e-698a-4495-b1c1-3c4110a99de9",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796199758286
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796210703695
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796214886949
       }
     ],
     "26.4 Expose the forecast through MCP and the API": [
@@ -940,6 +975,26 @@
         "executionId": "ebd5e588-8d1a-431b-8e0c-3e192b2c50e2",
         "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
         "timestamp": 1796018817308
+      },
+      {
+        "executionId": "cbb95c7e-698a-4495-b1c1-3c4110a99de9",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796199779437
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796204983677
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796204984955
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796210649677
       }
     ],
     "26.5 Implement the FORECAST tab": [
@@ -947,6 +1002,16 @@
         "executionId": "ebd5e588-8d1a-431b-8e0c-3e192b2c50e2",
         "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
         "timestamp": 1796018817387
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796214887139
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796225653727
       }
     ],
     "27. Checkpoint: P2": [
@@ -954,6 +1019,16 @@
         "executionId": "ebd5e588-8d1a-431b-8e0c-3e192b2c50e2",
         "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
         "timestamp": 1796018817510
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796225661386
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796235341600
       }
     ],
     "28.1 Implement the annotated timeline": [
@@ -1225,6 +1300,47 @@
         "executionId": "59f6685e-85de-49fd-8f2d-774cce3147fd",
         "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
         "timestamp": 1796119893457
+      }
+    ],
+    "26.2 Write property test for forecast monotonicity": [
+      {
+        "executionId": "cbb95c7e-698a-4495-b1c1-3c4110a99de9",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796199779011
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796210649293
+      }
+    ],
+    "26.3 Write property test for forecast formulas": [
+      {
+        "executionId": "cbb95c7e-698a-4495-b1c1-3c4110a99de9",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796199779287
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796204982177
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796204984798
+      },
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796210649500
+      }
+    ],
+    "26. (Stretch P2) Implement the FORECAST what-if": [
+      {
+        "executionId": "ca146b22-9b7b-4fd3-8334-8109418d276c",
+        "chatSessionId": "sess_afab3a1f-dd96-4cd3-a597-1734a08c6882",
+        "timestamp": 1796225653909
       }
     ]
   }
