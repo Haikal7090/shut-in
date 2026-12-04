@@ -70,49 +70,134 @@ Four files in `.kiro/steering/`, read in every session:
 Kiro can query the processed FORGE slices while coding, and The Medium calls the same server inside
 the app, so both see the same numbers and every number carries its tool name.
 
-## To fill in (author)
+## From the Kiro sessions (author)
 
-These need your memory of the sessions. Short, specific entries are enough.
+Entries below come from the Kiro chat history of the sessions that created the spec and ran P1,
+the property-test batch, the UI polish, the hooks and P2. P3 was built by a teammate in separate
+Kiro sessions (`_TODO_: add P3 session entries below`).
 
-### Key prompts — TODO (author)
+### Key prompts
 
-Prompts that changed the outcome. For each: the prompt (or a close paraphrase), what Kiro did, what
-you changed afterwards.
+- **Requirements review against steering (`"Analyze the requirements for shut-in-core"`):** Kiro's
+  requirements analysis surfaced four ambiguities: whether `v_inj_bbl` reconciles with stage maxima
+  (1.4), whether both strike and dip must pass within tolerance (7.3), whether provenance listings
+  are conditional on the panel existing (10.2), and whether Requirement 12.2 requires a drafted,
+  valid-format report in addition to tool citations. Based on those four answers, Kiro added
+  criteria 1.4a, 7.3a–b, 10.2a–c and 12.2a–c to `requirements.md` and fixed heading/section
+  format errors.
+- **Generating `design.md` (`"Create the design for shut-in-core"`):** Kiro generated `design.md`
+  covering P1 (Requirements 1–10) in full detail and treating FORECAST (P2) and DEBRIEF (P3) as
+  lighter extension points, keeping `shutin_core` pure with FastAPI and MCP sharing the same core.
+  It also flagged three unreported `requirements.md` rules (4.6a post-shut-in `.FPA` stop
+  handling, 8.5a post-telemetry slip-tendency band, and 7.3/7.3a 15°–80° dip bounds) for explicit
+  confirmation.
+- **Generating `tasks.md` (`"Create the requirements and then the design and then the tasks for shut-in-core"`):**
+  Kiro left the existing `requirements.md` and `design.md` intact, generated `tasks.md` with P1
+  checkpoints and stretch P2/P3 phases, and flagged open decisions before coding—most importantly
+  that `t_utc = t_local + offset_h` with `-5` could shift pumping data by 10 hours if local time
+  is UTC−5 (so the ingest task was set up to test both signs against real data).
+- **Running the plan (`"Run all required tasks"`):** Kiro queued the 59 non-optional leaf tasks and
+  ran them in dependency order, up to five at a time, each in its own task-execution sub-agent.
+  Every sub-agent prompt named the requirement IDs and the files it owned, so parallel agents never
+  edited the same file. Kiro stopped at each checkpoint (tasks 8, 15, 20, 25) and ran the full
+  suites before going on. One task (13.1) failed on a service error before doing any work; Kiro
+  checked that no partial file existed and retried it once.
+- **A decision taken mid-run:** Stage 3's shut-in marker lands at 16:16:17 UTC, because the rate
+  channel shows a ~3.5 bpm tail after main pumping ended at 15:55:06. With the default demo start
+  (shut-in − 15 min) the demo would have opened after the pumps really stopped, so the Stage 3 demo
+  start in `config/app.yaml` was changed to −25 min.
+- **Property and integration tests:** `"Implement and pass tasks 3.2, 4.3, 12.3, 13.4, 18.2, 22.2
+  (property tests) and 7.4, 14.4 (real-data integration tests); run pytest via
+  .\.venv\Scripts\pytest.exe and npm via npm.cmd."` All eight went green with no production code
+  changes. The integration test for clock alignment recomputes the check from raw frames with the
+  configured −5 h offset instead of trusting the stored manifest.
+- **UI polish:** four targeted changes: lower 3D marker opacity and size, fault planes in the
+  `--tl-yellow` token, legend moved top-left with a reduced scene domain, the 3-column breakpoint
+  moved from 1280 px to 1024 px, and key-moment seeks that land at or after microsecond origins
+  (+1 ms when the timestamp has sub-millisecond digits).
+- **Hooks:** `"Create three hooks: physics-pbt-guard, no-llm-math-guard, openapi-types-sync."` Kiro
+  wrote the JSON and widened the matchers to accept `\` as well as `/` (Windows paths). It also
+  flagged that a command hook exiting 1 (a failing pytest) is not surfaced, so the pytest run for
+  `no-llm-math-guard` was put inside an agent prompt.
+- **P2 (`"Implement Phase P2 FORECAST end-to-end (tasks 26.1–27)"`):** Before the UI was built, a
+  review of `forecast()` found that shut-in was detected on the whole stage's telemetry, including
+  frames after the replay clock. It was replaced by a causal rule: shut-in counts only if the pumps
+  are off at the clock, using frames at or before the clock.
+- **P3 (DEBRIEF):** _TODO (teammate, from P3 Kiro sessions): key prompts, adjustments, and decisions
+  when building Phase P3._
 
-- Requirements review against steering: _TODO_
-- Generating `design.md` and locking the data contracts: _TODO_
-- Generating `tasks.md` and running tasks one at a time: _TODO_
-- Other: _TODO_
+### Bugs a hook caught
 
-### Bugs a hook caught — TODO (author)
+- None observed in the spec/P1/P2 sessions. `no-llm-math-guard` ran after the MCP envelope edits in
+  task 26.4 and after the forecast fix: no findings, `agent/tests` 67 passed. `openapi-types-sync`
+  regenerated the web types after the `ForecastResult` schema change (the next `gen:types` reported
+  them already up to date). `physics-pbt-guard` recorded no failure.
+- _TODO (teammate, from P3 Kiro sessions): note whether any hook flagged issues during P3, or write
+  "none observed"._
 
-Cases where `physics-pbt-guard`, `openapi-types-sync` or `no-llm-math-guard` flagged a real problem
-after a save: file, what it flagged, how it was fixed. If none, write "none observed".
+### Property tests that failed, then got fixed
 
-- _TODO_
+- **P2 forecast formulas (task 26.3), code bug.** The check that `OmoriFit.expected_over` equals the
+  integral of the fitted rate failed. Counterexample: `K = 10, c = 1.0 h, p = 0.9999999,
+  t_from = 9 h, duration = 0.125 h` gave `0.12422520796350763` against `scipy.integrate.quad`
+  `0.1242252286666437` (relative error `1.7e-7`). Cause: `K/(1−p)·((c+t2)^(1−p) − (c+t1)^(1−p))`
+  cancels badly when `p` is near 1 but outside the `1e-9` window that switches to the log form.
+  Fix: rewritten with `log1p`/`expm1`; same formula, no signature change.
+- Properties 1, 4, 7, 17, 18, 22 and P2 monotonicity passed on their first run.
+- _TODO (teammate, from P3 Kiro sessions): add any failing Hypothesis counterexamples from P3 (e.g.
+  report provenance / timeline properties), or state that they passed on the first run._
 
-### Property tests that failed, then got fixed — TODO (author)
+### Other bugs found during the sessions (not by Hypothesis)
 
-Hypothesis counterexample, the property it broke, and whether the bug was in the code or in the
-property. The repo shows only passing runs, so this has to come from you.
+- **Chart axis in local time.** Headless-Chrome checks against the real API showed the time-series
+  axis labelled in the machine's local time (7 h off on a UTC+7 machine) under a "Time (UTC)"
+  title. Fixed by passing timezone-free UTC strings to Plotly.
+- **Forecast look-ahead** (see P2 above).
+- **Page scrolled to ~2,900 px at desktop widths.** Screen-reader-only text in the geomechanics
+  panel had no positioned ancestor inside the scrolling column. Fixed with `lg:relative`; the page
+  height went back to the viewport height (768 px) at 1024 and 1366 px.
+- **Marker seek landed just before the event.** Microsecond timestamps were truncated to
+  milliseconds, so seeking to the Mw 1.26 event showed YELLOW instead of RED. Fixed with +1 ms.
+- **Example test catches:** a Scrubber test caught a marker forwarding the moment object as a second
+  argument to `onSeek`; a citation-checker unit test failed on its first run because the test's
+  tolerance was wrong (the checker was not changed).
 
-- _TODO_
+### Spec-driven vs vibe coding
 
-### Spec-driven vs vibe coding — TODO (author)
+Facts from the sessions (rewrite or expand with your own comparison):
 
-Your own comparison. Questions worth answering: what did the spec save or cost you, where did it
-get in the way, and what would you do differently? Mention P2 and P3 specifically: they were built
-after the P1 spec, so how much of the spec did they reuse?
+- The spec let Kiro run the whole P1 plan largely unattended: each sub-agent got its requirement
+  IDs, the design property it had to satisfy and the files it owned straight from `tasks.md`.
+- Steering rules became code directly: the valid ranges in `domain-physics.md` are the Hypothesis
+  strategies, and "LLMs never produce physics numbers" became the citation checker (Property 22).
+- Cost: some design signatures turned out wrong in practice and the agents documented the
+  deviations rather than updating `design.md`, for example `detect_change` needed a third `t_utc`
+  argument, and `ForecastResult`'s two `dict[float, float]` maps became a list of rows because JSON
+  keys are strings.
+- P2 reused the P1 structure: `StageRepository` as the single entry point, the `ToolEnvelope`
+  pattern for the MCP tool, the generated-types pipeline and the citation key format.
+- Optional property-test tasks were skipped on the first run, so property coverage arrived in a
+  later pass.
+- _TODO (author & teammate): your own view — what the spec saved or cost you, where it got in the
+  way, and how P3 compared._
 
-- _TODO_
+### Not used / not applicable
 
-### Not used / not applicable — TODO (author)
-
-Judges ask about Powers, custom agents and IDE vs CLI. State plainly which you used, or "not used".
-
-- _TODO_
+- **Powers:** not used.
+- **Custom agents:** none written. Tasks ran in Kiro's built-in spec workflow (task-execution
+  sub-agents).
+- **IDE vs CLI:** Kiro IDE, Autopilot mode.
+- **MCP during development:** the `shutin` server was exercised in-process and over stdio during
+  the checks for tasks 17.1, 18.3 and 26.4 (listing tools and calling them on the real FORGE
+  slices).
 
 ## Known gaps (from the repo)
 
 - The minute-level pumping clock offset is not verified (see `domain-physics.md`).
 - Traffic-light thresholds are training settings, not regulatory limits.
+- **Omori fit at parameter boundary:** the fit sometimes hits the `p = 3.0` upper bound (for example
+  Stage 3 at `2022-04-22 00:00`), and the UI shows no warning.
+- **The Medium fallback without forecast intent:** without an LLM configured, the rule-based
+  fallback cannot answer what-if forecast questions.
+- **`design-system.md` is stale on layout width:** it still states "minimum 1280 px", whereas the
+  3-column breakpoint is now 1024 px.
