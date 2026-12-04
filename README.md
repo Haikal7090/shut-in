@@ -71,6 +71,9 @@ training), and regulators or stakeholders who need a clear post-job account.
 | `docs/` | Concept, Kiro setup notes and deployment guide |
 
 ## Run it locally
+New to the project or on a fresh machine? Follow the step-by-step guide in
+[docs/RUN-LOCALLY.md](docs/RUN-LOCALLY.md). The short version is below.
+
 
 You need Python 3.11 or newer and Node.js `^20.19.0 || >=22.12.0` with npm (developed on
 Node 24 and npm 11). You do not need the raw data: the processed demo slices in
