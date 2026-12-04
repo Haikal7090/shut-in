@@ -64,7 +64,7 @@ Exit code 2 means no usable Python or the API cannot be imported.
 
 - `src/App.tsx` owns the page state: the stage (user choice, else `default_stage` from
   `GET /stages` via `src/replay/useStages.ts`, else 3 while that is pending), the mode (`live` |
-  `forecast`), the σhmin scenario, the last valid FORECAST inputs, one `useStageBundle`, the
+  `forecast` | `debrief`), the σhmin scenario, the last valid FORECAST inputs, one `useStageBundle`, the
   `useReplayClock` (opens paused at the bundle's `t_demo_start_utc`; a stage switch resets it
   there), `useReplayState`, and The Medium (`useMediumFeed` + `useAlertLoop`). Until a bundle is
   loaded, `useReplayState` gets an idle client, so nothing polls a placeholder time. Loading and
