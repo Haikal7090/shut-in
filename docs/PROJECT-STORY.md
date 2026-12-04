@@ -1,5 +1,3 @@
-# SHUT-IN: The pumps stopped. The ground didn't.
-
 ## Inspiration
 
 Hydraulic stimulation can cause earthquakes, as it did at Basel in 2006 and Pohang in 2017. The riskiest moment is often after the pumps stop, because operators feel safe then. The public Utah FORGE data shows it. In Stage 3 of well 16A(78)-32, the largest event (Mw 1.26) came about two hours after shut-in. We wanted a tool that shows that moment, and does so from real data without making anything up.
@@ -42,15 +40,24 @@ Fault planes come from PCA on verified event clusters. The normal is the smalles
 
 **The Medium** reads every number from an MCP tool and cites it, for example "slip tendency 0.82 (assess_slip @ 18:16:36 UTC)". The same MCP server answered our questions in Kiro while we were developing.
 
-**Kiro.** We worked spec-first. The repo has four steering files, a spec with 12 requirements, 23 correctness properties and 29 tasks, three save-triggered hooks, and the MCP server. Hypothesis property tests check the physics. Right now 205 Python and 271 web tests pass. Everything is in `.kiro/` at the repo root.
+**Kiro.** We worked spec-first. The repo has four steering files, a spec with 12 requirements, 23 correctness properties and 29 tasks, three save-triggered hooks, and the MCP server. Hypothesis property tests check the physics. Everything is in `.kiro/` at the repo root.
 
-## Challenges
+## Challenges we ran into
 
 - **Two answers for the minimum stress.** The literature value of $\sigma_{hmin}$ is 0.752 psi/ft. The value implied by the job reports' ISIP is 0.905 psi/ft, about 1,300 psi higher, and the cause is unresolved. We did not pick one. The UI lets you switch, and slip tendency is reported as a band over the uncertain SHmax range, not as one number.
 - **Keeping the AI honest.** The rule is that the LLM never produces a physics number. We enforced it three ways: tools return every figure, citations are checked by a property test, and a hook watches the agent code for hardcoded or computed numbers.
 - **Messy data.** Unused telemetry channels hold large negative sentinels. Magnitudes use $-20$ for "missing". Some events are check shots, some have no location, and automatic locations have only approximate positions. The UI draws verified and low-confidence events differently. Check shots are excluded from all statistics. Unlocated events are never drawn in 3D.
 - **Time alignment.** The pump clock fits UTC−5 at the hour level, and we validate that against the catalogue. The minute-level offset is not verified yet, and the project says so.
 - **Scope.** P1 had to be a complete product before P2 and P3 started. We only began FORECAST and DEBRIEF after the P1 checkpoint passed.
+
+## Accomplishments that we're proud of
+
+- **All three modes work end to end.** LIVE with the geomechanics layer, FORECAST and DEBRIEF are implemented, and 205 Python and 271 web tests pass.
+- **The Stage 3 finding comes straight from the data.** The pumps stop at 16:16:16 UTC, and the Mw 1.26 event follows 2.0 hours later.
+- **No invented numbers.** Every figure the user sees comes from `shutin_core` through an API endpoint or an MCP tool, and The Medium cites the tool for each one. A report that fails the citation check is labelled as not satisfied.
+- **Uncertainty is visible.** Both $\sigma_{hmin}$ scenarios, the SHmax slip-tendency band and the dimmed low-confidence events are shown instead of hidden.
+- **It cannot break the demo.** The Medium falls back to rule-based messages when no LLM is available, and the replay never waits for it.
+- **The Kiro workflow is part of the repo.** Steering, spec, hooks and the MCP config are committed in `.kiro/`, and the TypeScript types are generated from the Pydantic models, never hand-written.
 
 ## What we learned
 
@@ -59,7 +66,7 @@ Fault planes come from PCA on verified event clusters. The normal is the smalles
 - Showing uncertainty (two stress scenarios, a slip-tendency band, dimmed low-confidence events) is more useful than a single confident number.
 - Steering files, hooks and one shared MCP server kept the AI-assisted work consistent across sessions.
 
-## What's next
+## What's next for SHUT-IN: The pumps stopped. The ground didn't.
 
 - Verify the minute-level pump clock offset.
 - Resolve the ISIP versus literature $\sigma_{hmin}$ gap.
