@@ -11,6 +11,23 @@ The public demo has two parts, and neither needs an install or a login:
 Deploy in this order: the backend first (you need its URL), then the frontend, then add the
 frontend's origin to the backend's `SHUTIN_CORS_ORIGINS`.
 
+## One-click on Render (both parts)
+
+`render.yaml` at the repository root is a Render Blueprint for the backend container
+(`shutin-api`) and the static frontend (`shutin-web`). It has not been run on Render yet, so check
+the result with section 3.
+
+1. In the Render dashboard choose **New > Blueprint** and select this GitHub repository.
+2. Render asks for `VITE_API_BASE_URL`. Enter the backend's public URL, which is
+   `https://<service-name>.onrender.com` and normally `https://shutin-api.onrender.com`. If Render
+   adds a suffix because the name is taken, copy the real URL from the `shutin-api` page.
+3. Deploy. If you entered a wrong URL, fix `VITE_API_BASE_URL` on `shutin-web` and trigger a
+   rebuild: Vite reads it at build time.
+4. The demo link is the `shutin-web` URL. The backend sets `SHUTIN_CORS_ORIGINS=*`, so no CORS
+   step is needed.
+
+The free backend sleeps when idle. Open `<backend>/health` before judging.
+
 ## 1. Backend container
 
 ### Build and run locally

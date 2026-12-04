@@ -1,0 +1,31 @@
+# Render Blueprint: deploys the SHUT-IN backend (Docker) and the static frontend from this repo.
+# Dashboard: New > Blueprint > pick this repository. See docs/deploy.md ("One-click on Render").
+services:
+  - type: web
+    name: shutin-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      # Public, read-only API with no credentials, so any origin is acceptable (docs/deploy.md).
+      - key: SHUTIN_CORS_ORIGINS
+        value: "*"
+
+  - type: web
+    name: shutin-web
+    runtime: static
+    buildCommand: cd web && npm ci && npm run build
+    staticPublishPath: web/dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Render asks for this when the Blueprint is created: the public URL of shutin-api,
+      # e.g. https://shutin-api.onrender.com (no trailing slash).
+      - key: VITE_API_BASE_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
