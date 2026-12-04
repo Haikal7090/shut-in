@@ -23,9 +23,13 @@ Why it matters: hydraulic stimulation can induce earthquakes (Basel 2006, Pohang
 largest events often come after shut-in, when operators feel safe. The FORGE data shows this:
 the largest Stage 3 event (Mw 1.26) occurred about 2 hours after the pumps stopped.
 
-The **LIVE** mode with the **geomechanics layer** is the complete product. **FORECAST**
-(what-if seismicity forecast) and **DEBRIEF** (annotated timeline and post-job report) are
-planned stretch modes.
+SHUT-IN has three modes, all implemented:
+
+| Mode | What it does |
+|---|---|
+| **LIVE** | Replays pressure and rate, the growing 3D event cloud, the traffic light and The Medium's alerts. The **geomechanics layer** (fitted fault planes, slip tendency and ΔCFS at the current pressure, literature vs ISIP-implied σhmin) is shown in every mode. |
+| **FORECAST** | What-if: "if I pump X more bbl at rate Y, what is P(M ≥ m)?" using the seismogenic index and Gutenberg–Richter, plus Omori decay after shut-in. |
+| **DEBRIEF** | An annotated timeline of key moments and traffic-light changes, and a post-job report drafted by The Medium in which every number cites its tool (Markdown download). |
 
 It is meant for stimulation and completion engineers, seismic-monitoring staff (operations and
 training), and regulators or stakeholders who need a clear post-job account.

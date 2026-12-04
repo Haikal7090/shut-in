@@ -60,7 +60,7 @@ Exit code 2 means no usable Python or the API cannot be imported.
   `GET /replay/state` and `GET /slip/replay`, throttled to one poll per 500 ms with one request
   in flight per endpoint. It never blocks the clock and keeps the last good values on error.
 
-## App shell (LIVE and FORECAST modes)
+## App shell (LIVE, FORECAST and DEBRIEF modes)
 
 - `src/App.tsx` owns the page state: the stage (user choice, else `default_stage` from
   `GET /stages` via `src/replay/useStages.ts`, else 3 while that is pending), the mode (`live` |
@@ -77,16 +77,28 @@ Exit code 2 means no usable Python or the API cannot be imported.
   laptop and screen-recording viewports show all three; below that the page scrolls and The
   Medium moves under the other two.
 - **Mode tabs** are a controlled tablist (`mode`, `onModeChange`, a tab and panel id per enabled
-  mode). LIVE and FORECAST are selectable (`aria-selected`, `aria-controls`, roving `tabIndex`);
-  ←/→, Home and End move focus over all tabs and select the enabled one they land on. DEBRIEF
-  (P3) stays focusable with `aria-disabled="true"`, a P3 badge and a "P3 — coming soon"
-  description. One `role="tabpanel"` element holds the body and takes the selected mode's ids;
-  the other mode gets an empty `hidden` panel so `aria-controls` always resolves.
+  mode). LIVE, FORECAST and DEBRIEF are selectable (`aria-selected`, `aria-controls`, roving
+  `tabIndex`); ←/→, Home and End move focus over all tabs and select the enabled one they land
+  on. A mode that is not built would stay focusable with `aria-disabled="true"` and a "coming
+  soon" description. One `role="tabpanel"` element holds the body and takes the selected mode's
+  ids; the other modes get empty `hidden` panels so `aria-controls` always resolves.
 - **A mode switch swaps only the centre column**: LIVE shows the 3D cloud over the charts,
-  FORECAST shows `ForecastPanel`. The left column (geomechanics in every mode) and The Medium
+  FORECAST shows `ForecastPanel`, DEBRIEF shows `DebriefPanel`. The left column (geomechanics in every mode) and The Medium
   stay mounted, and the clock, the alert loop and the Medium feed live in the shell, so a switch
-  never resets or pauses them. The cloud and the charts unmount in FORECAST (Plotly purged) and
-  redraw on return.
+  never resets or pauses them. The cloud and the charts unmount in FORECAST and DEBRIEF (Plotly
+  purged) and redraw on return.
+
+## DEBRIEF mode
+
+- `src/components/DebriefPanel.tsx` and `src/debrief/` (`useDebrief.ts`, `markdown.ts`): the
+  stage's annotated timeline from `GET /debrief/timeline` (key moments and traffic-light
+  changes, UTC; labels come from the core, thresholds are training settings) and a "Draft
+  report" button that calls `POST /medium/report`.
+- The report is Markdown drafted by The Medium from MCP tool results. The panel shows the three
+  checks (`report_drafted`, `report_format_valid`, `every_number_cites_tool`) and `satisfied`
+  with an icon and a text label each, any uncited numbers, the rendered report, the tools it
+  cites and a Markdown download. A report that is not `satisfied` is labelled and still shown.
+- No physics in the browser: every number is text the server produced.
 
 ## FORECAST mode
 
