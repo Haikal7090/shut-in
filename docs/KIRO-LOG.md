@@ -114,6 +114,5 @@ Judges ask about Powers, custom agents and IDE vs CLI. State plainly which you u
 
 ## Known gaps (from the repo)
 
-- `.kiro/settings/mcp.json` auto-approves four tools and omits `forecast_seismicity`.
 - The minute-level pumping clock offset is not verified (see `domain-physics.md`).
 - Traffic-light thresholds are training settings, not regulatory limits.

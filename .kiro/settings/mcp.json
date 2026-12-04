@@ -11,7 +11,8 @@
         "get_replay_state",
         "get_seismicity",
         "get_fault_planes",
-        "assess_slip"
+        "assess_slip",
+        "forecast_seismicity"
       ]
     }
   }
