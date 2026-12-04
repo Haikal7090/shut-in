@@ -5,13 +5,12 @@
  *
  * - **Stage selector:** one toggle button per stage that `GET /stages` reports (`aria-pressed`).
  *   Until that answer arrives only the current stage is shown; if it fails, a Retry button.
- * - **Mode tabs** (`role="tablist"`, controlled by `mode` / `onModeChange`): LIVE and FORECAST
- *   are selectable tabs, each with its tab and panel id from `modeIds` (`aria-selected`,
- *   `aria-controls`, roving `tabIndex` on the selected tab). DEBRIEF (P3) is not built yet: it
- *   stays focusable with `aria-disabled="true"`, a visible phase badge and a "coming soon"
- *   description, so the state never depends on a hover tooltip. ←/→, Home and End move focus over
- *   all tabs and select the enabled tab they land on (automatic activation); landing on DEBRIEF
- *   only moves focus.
+ * - **Mode tabs** (`role="tablist"`, controlled by `mode` / `onModeChange`): LIVE, FORECAST and
+ *   DEBRIEF are selectable tabs, each with its tab and panel id from `modeIds` (`aria-selected`,
+ *   `aria-controls`, roving `tabIndex` on the selected tab). ←/→, Home and End move focus over
+ *   the tabs and select the one they land on (automatic activation). A mode that is not built
+ *   would stay focusable with `aria-disabled="true"`, a visible phase badge and a "coming soon"
+ *   description (`ModeTab.phase`), so the state never depends on a hover tooltip.
  * - **UTC clock:** the replay clock (canonical time is UTC, tech.md rule 3), in the `num` font.
  *   It is a `role="timer"` region, which screen readers do not announce on every change.
  * - **Traffic light:** the compact `TrafficLight`, from the server replay state.
@@ -29,9 +28,9 @@ export const TAGLINE = "The pumps stopped. The ground didn't.";
 export type ModeId = "live" | "forecast" | "debrief";
 
 /** Modes that are built and selectable. */
-export type EnabledMode = "live" | "forecast";
+export type EnabledMode = "live" | "forecast" | "debrief";
 
-export const ENABLED_MODES: readonly EnabledMode[] = ["live", "forecast"];
+export const ENABLED_MODES: readonly EnabledMode[] = ["live", "forecast", "debrief"];
 
 export type ModePhase = "P2" | "P3";
 
@@ -45,7 +44,7 @@ interface ModeTab {
 export const MODE_TABS: readonly ModeTab[] = [
   { id: "live", label: "LIVE", phase: null },
   { id: "forecast", label: "FORECAST", phase: null },
-  { id: "debrief", label: "DEBRIEF", phase: "P3" },
+  { id: "debrief", label: "DEBRIEF", phase: null },
 ];
 
 export function isEnabledMode(id: ModeId): id is EnabledMode {

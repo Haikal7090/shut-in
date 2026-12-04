@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, FastAPI
 
-from shutin_api.routes import forecast, geomech, health, medium, provenance, stages
+from shutin_api.routes import debrief, forecast, geomech, health, medium, provenance, stages
 
 __all__ = ["ROUTERS", "register_routes"]
 
@@ -23,6 +23,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     stages.router,
     geomech.router,
     forecast.router,
+    debrief.router,
     provenance.router,
     medium.router,
 )

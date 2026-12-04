@@ -1,5 +1,6 @@
 /**
- * SHUT-IN control room, LIVE and FORECAST modes (Requirements 4.1, 4.2, 10.1, 10.3, 11.2, 11.3;
+ * SHUT-IN control room, LIVE, FORECAST and DEBRIEF modes (Requirements 4.1, 4.2, 10.1, 10.3, 11.2,
+ * 11.3, 12.1, 12.2;
  * design-system.md "Layout").
  *
  * Top bar (wordmark, stage, mode tabs, UTC clock, traffic light, data provenance), then three
@@ -10,9 +11,9 @@
  * 1024 px (tablet) the left and centre columns sit side by side and The Medium moves under them;
  * the page then scrolls.
  *
- * - **Mode** (`live` | `forecast`; DEBRIEF is P3 and stays disabled) is a controlled tablist in
+ * - **Mode** (`live` | `forecast` | `debrief`) is a controlled tablist in
  *   the top bar. One `role="tabpanel"` element holds the body and takes the selected mode's id;
- *   the other mode has an empty, `hidden` panel so every tab's `aria-controls` resolves. A mode
+ *   the other modes have empty, `hidden` panels so every tab's `aria-controls` resolves. A mode
  *   switch swaps only the centre column: the left column (so geomechanics shows in every mode,
  *   product.md) and The Medium stay mounted, and the clock, the alert loop and the Medium feed
  *   live in this shell, so switching never resets or pauses them. The 3D cloud and the charts
@@ -46,6 +47,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { api } from "./api/client";
 import type { KeyMoment, Scenario, SlipAssessment, StageBundle, StageSummary } from "./api/types";
 import { telemetryEndMs } from "./charts/timeSeriesFigure";
+import { DebriefPanel } from "./components/DebriefPanel";
 import { EventCloud3D } from "./components/EventCloud3D";
 import { ForecastPanel } from "./components/ForecastPanel";
 import { GeomechPanel } from "./components/GeomechPanel";
@@ -105,12 +107,15 @@ export default function App() {
   const livePanelId = useId();
   const forecastTabId = useId();
   const forecastPanelId = useId();
+  const debriefTabId = useId();
+  const debriefPanelId = useId();
   const modeIds = useMemo<Record<EnabledMode, ModeIds>>(
     () => ({
       live: { tabId: liveTabId, panelId: livePanelId },
       forecast: { tabId: forecastTabId, panelId: forecastPanelId },
+      debrief: { tabId: debriefTabId, panelId: debriefPanelId },
     }),
-    [liveTabId, livePanelId, forecastTabId, forecastPanelId],
+    [liveTabId, livePanelId, forecastTabId, forecastPanelId, debriefTabId, debriefPanelId],
   );
   const [mode, setMode] = useState<EnabledMode>("live");
   const [forecastInputs, setForecastInputs] = useState<ForecastInputs>(DEFAULT_FORECAST_INPUTS);
@@ -305,7 +310,11 @@ function ControlRoomLayout({
         <StageFacts bundle={bundle} summary={summary} shutInMs={shutInMs} />
       </div>
 
-      {mode === "forecast" ? (
+      {mode === "debrief" ? (
+        <div key="debrief" className="flex min-w-0 flex-col gap-3 lg:min-h-0" data-column="centre" data-mode="debrief">
+          <DebriefPanel stage={stage} className="lg:min-h-0 lg:flex-1" />
+        </div>
+      ) : mode === "forecast" ? (
         <div key="forecast" className="flex min-w-0 flex-col gap-3 lg:min-h-0" data-column="centre" data-mode="forecast">
           <ForecastPanel
             stage={stage}

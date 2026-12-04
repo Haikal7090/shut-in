@@ -544,25 +544,25 @@ Conventions for every task:
 
 ### Phase P3: DEBRIEF (stretch, optional; must not block P1)
 
-- [ ] 28. (Stretch P3) Implement DEBRIEF
-  - [~] 28.1 Implement the annotated timeline
+- [x] 28. (Stretch P3) Implement DEBRIEF
+  - [x] 28.1 Implement the annotated timeline
     - `core/shutin_core/debrief.py`: `build_timeline(bundle, level_changes) -> list[TimelineEntry]`; add the additive `TimelineEntry` and `ReportResult` (`report_drafted`, `report_format_valid`, `every_number_cites_tool`, `satisfied`) models to `schemas.py`
     - _Requirements: 12.1_
 
-  - [~] 28.2 Implement report drafting and validation
+  - [x] 28.2 Implement report drafting and validation
     - `agent/shutin_agent/report.py`: draft a Markdown post-job report from tool results (`report_drafted`); validate the required sections and Markdown structure (`report_format_valid`); run `check_message`-style citation checking over the whole report (`every_number_cites_tool`); `satisfied` is the conjunction of all three
     - _Requirements: 12.2, 12.2a, 12.2b, 12.2c_
 
-  - [ ]* 28.3 Write property test for report provenance
+  - [x]* 28.3 Write property test for report provenance
     - **Deferred property P3 — Report provenance**
     - File `agent/tests/properties/test_p3_report_provenance.py`: every number in drafted reports cites a tool; a report that cites tools but fails format validation is not `satisfied`
     - **Validates: Requirements 12.2b, 12.2c**
 
-  - [~] 28.4 Expose DEBRIEF through the API and UI
+  - [x] 28.4 Expose DEBRIEF through the API and UI
     - `api/shutin_api/routes/debrief.py` (`GET /debrief/timeline`, `POST /medium/report`) registered in `main.py`; regenerate TS types; `web/src/components/DebriefPanel.tsx` with the timeline and rendered report plus a Markdown download; enable the DEBRIEF tab in `App.tsx`
     - _Requirements: 12.1, 12.2_
 
-- [~] 29. Final checkpoint: stretch
+- [x] 29. Final checkpoint: stretch
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes
