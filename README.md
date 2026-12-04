@@ -190,6 +190,7 @@ The project was built spec-first in Kiro, and everything Kiro reads or runs is c
   (`get_replay_state`, `get_seismicity`, `get_fault_planes`, `assess_slip`,
   `forecast_seismicity`). Kiro used it during development to query the real FORGE slices, and The
   Medium calls the same server inside the app, so both read identical numbers.
+- **Log.** [docs/KIRO-LOG.md](docs/KIRO-LOG.md) lists the evidence (timeline, task runs, property tests).
 - **Setup notes.** [docs/KIRO-SETUP.md](docs/KIRO-SETUP.md) (in Indonesian) records the intended
   workflow: review requirements against steering, generate the design, then generate and run tasks.
 
