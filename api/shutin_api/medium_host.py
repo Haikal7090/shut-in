@@ -39,7 +39,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Sequence
+from datetime import datetime
 from typing import Any, Final, TypeVar
 
 from mcp.server.fastmcp import FastMCP
@@ -48,7 +49,12 @@ from shutin_agent.llm import LLMAdapter
 from shutin_agent.medium import Medium, MediumOutcome
 from shutin_agent.tools import McpToolClient
 from shutin_core.repository import StageRepository
-from shutin_core.schemas import AlertTrigger, MediumQuestionRequest
+from shutin_core.schemas import (
+    AlertTrigger,
+    MediumQuestionRequest,
+    ReportResponse,
+    TimelineEntry,
+)
 from shutin_mcp import create_mcp_server
 
 __all__ = ["DEFAULT_CLOSE_TIMEOUT_S", "MediumHost", "MediumNotRunningError"]
@@ -211,6 +217,20 @@ class MediumHost:
         """:meth:`Medium.handle_question_with_outcome` on the Medium's loop."""
         return await self._run(lambda: self._medium.handle_question_with_outcome(req))
 
+    async def report(
+        self,
+        *,
+        stage: int,
+        t_start_utc: datetime,
+        t_end_utc: datetime,
+        timeline: Sequence[TimelineEntry],
+    ) -> ReportResponse:
+        """:meth:`Medium.handle_report` on the Medium's loop."""
+        return await self._run(
+            lambda: self._medium.handle_report(
+                stage=stage, t_start_utc=t_start_utc, t_end_utc=t_end_utc, timeline=timeline
+            )
+        )
     async def _run(self, make: Callable[[], Coroutine[Any, Any, _T]]) -> _T:
         """Run ``make()`` on the Medium's loop and await its result from the caller's loop.
 

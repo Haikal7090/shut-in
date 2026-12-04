@@ -983,6 +983,110 @@
         "title": "ReplayState",
         "type": "object"
       },
+      "ReportRequest": {
+        "description": "``POST /medium/report``: draft the post-job report of one stage.",
+        "properties": {
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "title": "ReportRequest",
+        "type": "object"
+      },
+      "ReportResponse": {
+        "description": "A drafted report with its checks.\n\n``markdown`` is the report text; ``citations`` are the tool results behind every number in\nit. ``format_problems`` lists what the format check found and ``uncited_numbers`` the printed\nnumbers no citation supports; both are empty when the report is satisfied.",
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/ToolCitation"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "format_problems": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Format Problems",
+            "type": "array"
+          },
+          "markdown": {
+            "title": "Markdown",
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ReportResult"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          },
+          "unavailable_tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unavailable Tools",
+            "type": "array"
+          },
+          "uncited_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Uncited Numbers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stage",
+          "t_utc",
+          "markdown",
+          "citations",
+          "result",
+          "format_problems",
+          "uncited_numbers",
+          "unavailable_tools"
+        ],
+        "title": "ReportResponse",
+        "type": "object"
+      },
+      "ReportResult": {
+        "description": "Outcome of drafting and checking a post-job report (Requirements 12.2, 12.2a-12.2c).\n\n``satisfied`` is the conjunction of the three checks: citing tools alone is not enough.\nA value that disagrees with that conjunction is rejected at construction.",
+        "properties": {
+          "every_number_cites_tool": {
+            "title": "Every Number Cites Tool",
+            "type": "boolean"
+          },
+          "report_drafted": {
+            "title": "Report Drafted",
+            "type": "boolean"
+          },
+          "report_format_valid": {
+            "title": "Report Format Valid",
+            "type": "boolean"
+          },
+          "satisfied": {
+            "title": "Satisfied",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "report_drafted",
+          "report_format_valid",
+          "every_number_cites_tool",
+          "satisfied"
+        ],
+        "title": "ReportResult",
+        "type": "object"
+      },
       "SeismicEvent": {
         "properties": {
           "cluster_id": {
@@ -1640,6 +1744,38 @@
         "title": "TelemetryFrame",
         "type": "object"
       },
+      "TimelineEntry": {
+        "description": "One annotated moment of a stage's DEBRIEF timeline (Requirement 12.1).\n\n``label`` is computed by the core (it may carry numbers such as a breakdown pressure), so the\nUI shows it as is.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "breakdown",
+              "max_pressure",
+              "shut_in",
+              "largest_event",
+              "tl_change"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "t_utc": {
+            "format": "date-time",
+            "title": "T Utc",
+            "type": "string"
+          }
+        },
+        "required": [
+          "t_utc",
+          "kind",
+          "label"
+        ],
+        "title": "TimelineEntry",
+        "type": "object"
+      },
       "ToolCitation": {
         "properties": {
           "t_utc": {
@@ -1881,6 +2017,95 @@
         "summary": "Post Alerts Detect",
         "tags": [
           "alerts"
+        ]
+      }
+    },
+    "/debrief/timeline": {
+      "get": {
+        "description": "The annotated timeline of one stage (Requirement 12.1).",
+        "operationId": "get_debrief_timeline_debrief_timeline_get",
+        "parameters": [
+          {
+            "description": "Stage number.",
+            "in": "query",
+            "name": "stage",
+            "required": true,
+            "schema": {
+              "description": "Stage number.",
+              "title": "Stage",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TimelineEntry"
+                  },
+                  "title": "Response Get Debrief Timeline Debrief Timeline Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Get Debrief Timeline",
+        "tags": [
+          "debrief"
         ]
       }
     },
@@ -2289,6 +2514,89 @@
         },
         "summary": "Post Medium Ask",
         "tags": [
+          "medium"
+        ]
+      }
+    },
+    "/medium/report": {
+      "post": {
+        "description": "Draft and check the post-job report of one stage (Requirement 12.2).",
+        "operationId": "post_medium_report_medium_report_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Rejected argument, or the stress config blocks it"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown stage or fault plane"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "A request field is missing or invalid"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Server data unreadable, or unexpected error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Stage data is still loading"
+          }
+        },
+        "summary": "Post Medium Report",
+        "tags": [
+          "debrief",
           "medium"
         ]
       }

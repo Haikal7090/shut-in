@@ -25,6 +25,8 @@ const stub = vi.hoisted(() => ({
   getProvenance: vi.fn(),
   detectAlerts: vi.fn(),
   postForecast: vi.fn(),
+  getDebriefTimeline: vi.fn(),
+  postMediumReport: vi.fn(),
   postMediumAlert: vi.fn(),
   postMediumAsk: vi.fn(),
 }));
@@ -201,6 +203,9 @@ function serveDefaults() {
   stub.getProvenance.mockResolvedValue(PROVENANCE);
   stub.detectAlerts.mockResolvedValue([]);
   stub.postForecast.mockImplementation((input: ForecastInput) => Promise.resolve(forecastAt(input)));
+  stub.getDebriefTimeline.mockResolvedValue([
+    { t_utc: T_SHUT_IN, kind: "shut_in", label: "Shut-in (pumps stopped)" },
+  ]);
 }
 
 beforeEach(() => {
@@ -222,7 +227,7 @@ describe("App", () => {
     expect(stub.getReplayState).not.toHaveBeenCalled();
   });
 
-  it("renders the wordmark, LIVE as the active tab, FORECAST selectable and DEBRIEF disabled", async () => {
+  it("renders the wordmark, LIVE as the active tab, FORECAST and DEBRIEF selectable", async () => {
     serveDefaults();
     render(<App />);
 
@@ -246,8 +251,7 @@ describe("App", () => {
 
     const debrief = tabs.getByRole("tab", { name: "DEBRIEF" });
     expect(debrief).toHaveAttribute("aria-selected", "false");
-    expect(debrief).toHaveAttribute("aria-disabled", "true");
-    expect(debrief).toHaveAccessibleDescription("P3 — coming soon");
+    expect(debrief).not.toHaveAttribute("aria-disabled");
     await screen.findByRole("button", { name: "Play" });
     expect(stub.postForecast).not.toHaveBeenCalled();
   });
@@ -284,9 +288,12 @@ describe("App", () => {
 
     const debrief = tabs.getByRole("tab", { name: "DEBRIEF" });
     fireEvent.click(debrief);
-    expect(debrief).toHaveAttribute("aria-disabled", "true");
-    expect(debrief).toHaveAttribute("aria-selected", "false");
-    expect(forecast).toHaveAttribute("aria-selected", "true");
+    expect(debrief).toHaveAttribute("aria-selected", "true");
+    expect(forecast).toHaveAttribute("aria-selected", "false");
+    expect(document.querySelector('[data-column="centre"]')).toHaveAttribute("data-mode", "debrief");
+    const debriefPanel = screen.getByRole("region", { name: "Debrief" });
+    expect(await within(debriefPanel).findByText("Shut-in (pumps stopped)")).toBeInTheDocument();
+    expect(clock).toHaveTextContent("16:30:00");
 
     fireEvent.click(tabs.getByRole("tab", { name: "LIVE" }));
     expect(document.querySelector('[data-column="centre"]')).toHaveAttribute("data-mode", "live");

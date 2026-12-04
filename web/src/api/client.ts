@@ -28,6 +28,8 @@ import type {
   FaultPlanesResponse,
   ForecastRequest,
   ForecastResult,
+  ReportResponse,
+  TimelineEntry,
   HealthResponse,
   HttpMethod,
   MediumMessage,
@@ -71,6 +73,8 @@ export const API_ROUTES = {
   getSlipReplay: { method: "GET", path: "/slip/replay" },
   detectAlerts: { method: "POST", path: "/alerts/detect" },
   postForecast: { method: "POST", path: "/forecast" },
+  getDebriefTimeline: { method: "GET", path: "/debrief/timeline" },
+  postMediumReport: { method: "POST", path: "/medium/report" },
   getProvenance: { method: "GET", path: "/provenance" },
   postMediumAlert: { method: "POST", path: "/medium/alert" },
   postMediumAsk: { method: "POST", path: "/medium/ask" },
@@ -479,6 +483,23 @@ export function createApiClient(options: string | ApiClientOptions = {}) {
       return (await call("postForecast", { ...options, body })).data;
     },
 
+    /** `GET /debrief/timeline`: the annotated timeline of a stage (key moments and level changes). */
+    async getDebriefTimeline(stage: number, options: RequestOptions = {}): Promise<TimelineEntry[]> {
+      const query: RouteQuery<"getDebriefTimeline"> = { stage };
+      return (await call("getDebriefTimeline", { ...options, query })).data;
+    },
+    /**
+     * `POST /medium/report`: The Medium drafts the post-job report of a stage from tool results.
+     * The response carries the Markdown, its citations and the three checks. Slow (several tool
+     * calls), so it uses the Medium timeout unless `timeoutMs` is given.
+     */
+    async postMediumReport(
+      stage: number,
+      { timeoutMs = mediumTimeoutMs, ...options }: RequestOptions = {},
+    ): Promise<ReportResponse> {
+      const body: RouteBody<"postMediumReport"> = { stage };
+      return (await call("postMediumReport", { ...options, body, timeoutMs })).data;
+    },
     /** `GET /provenance`: datasets, clock offset, stress sources, alignment result. */
     async getProvenance(
       stage?: number | null,

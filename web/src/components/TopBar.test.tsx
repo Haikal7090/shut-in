@@ -7,6 +7,7 @@ import { TopBar, type EnabledMode, type ModeIds } from "./TopBar";
 const MODE_IDS: Record<EnabledMode, ModeIds> = {
   live: { tabId: "tab-live", panelId: "panel-live" },
   forecast: { tabId: "tab-forecast", panelId: "panel-forecast" },
+  debrief: { tabId: "tab-debrief", panelId: "panel-debrief" },
 };
 
 /** The top bar with its mode held in state, as the app shell holds it. */
@@ -43,7 +44,7 @@ function setup() {
 }
 
 describe("TopBar mode tabs", () => {
-  it("makes LIVE and FORECAST selectable tabs and keeps DEBRIEF disabled with its P3 hint", () => {
+  it("makes LIVE, FORECAST and DEBRIEF selectable tabs", () => {
     const { live, forecast, debrief, onModeChange } = setup();
 
     expect(live).toHaveAttribute("aria-selected", "true");
@@ -57,11 +58,11 @@ describe("TopBar mode tabs", () => {
     expect(forecast).not.toHaveAttribute("aria-disabled");
     expect(forecast).toHaveAttribute("tabindex", "-1");
 
-    expect(debrief).toHaveAttribute("aria-disabled", "true");
+    expect(debrief).not.toHaveAttribute("aria-disabled");
     expect(debrief).toHaveAttribute("aria-selected", "false");
-    expect(debrief).not.toHaveAttribute("aria-controls");
-    expect(debrief).toHaveAccessibleDescription("P3 — coming soon");
-    expect(debrief).toHaveTextContent("P3");
+    expect(debrief).toHaveAttribute("id", "tab-debrief");
+    expect(debrief).toHaveAttribute("aria-controls", "panel-debrief");
+    expect(debrief).toHaveAttribute("tabindex", "-1");
 
     fireEvent.click(forecast);
     expect(onModeChange).toHaveBeenLastCalledWith("forecast");
@@ -69,13 +70,13 @@ describe("TopBar mode tabs", () => {
     expect(forecast).toHaveAttribute("tabindex", "0");
     expect(live).toHaveAttribute("tabindex", "-1");
 
-    onModeChange.mockClear();
     fireEvent.click(debrief);
-    expect(onModeChange).not.toHaveBeenCalled();
-    expect(forecast).toHaveAttribute("aria-selected", "true");
+    expect(onModeChange).toHaveBeenLastCalledWith("debrief");
+    expect(debrief).toHaveAttribute("aria-selected", "true");
+    expect(forecast).toHaveAttribute("aria-selected", "false");
   });
 
-  it("moves and selects with the arrow keys, Home and End; DEBRIEF only takes focus", () => {
+  it("moves and selects with the arrow keys, Home and End", () => {
     const { live, forecast, debrief, onModeChange } = setup();
     live.focus();
 
@@ -87,8 +88,8 @@ describe("TopBar mode tabs", () => {
     onModeChange.mockClear();
     fireEvent.keyDown(forecast, { key: "ArrowRight" });
     expect(debrief).toHaveFocus();
-    expect(onModeChange).not.toHaveBeenCalled();
-    expect(forecast).toHaveAttribute("aria-selected", "true");
+    expect(onModeChange).toHaveBeenLastCalledWith("debrief");
+    expect(debrief).toHaveAttribute("aria-selected", "true");
 
     fireEvent.keyDown(debrief, { key: "ArrowRight" });
     expect(live).toHaveFocus();
@@ -96,10 +97,11 @@ describe("TopBar mode tabs", () => {
 
     fireEvent.keyDown(live, { key: "ArrowLeft" });
     expect(debrief).toHaveFocus();
-    expect(live).toHaveAttribute("aria-selected", "true");
+    expect(debrief).toHaveAttribute("aria-selected", "true");
 
     fireEvent.keyDown(debrief, { key: "Home" });
     expect(live).toHaveFocus();
+    expect(live).toHaveAttribute("aria-selected", "true");
 
     fireEvent.keyDown(live, { key: "End" });
     expect(debrief).toHaveFocus();

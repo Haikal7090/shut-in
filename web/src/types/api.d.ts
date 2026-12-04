@@ -28,6 +28,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/debrief/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Debrief Timeline
+         * @description The annotated timeline of one stage (Requirement 12.1).
+         */
+        get: operations["get_debrief_timeline_debrief_timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/fault-planes": {
         parameters: {
             query?: never;
@@ -143,6 +163,26 @@ export interface paths {
          *     at a given pressure), or declined plainly when the data cannot answer it. Severity ``info``.
          */
         post: operations["post_medium_ask_medium_ask_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/medium/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Medium Report
+         * @description Draft and check the post-job report of one stage (Requirement 12.2).
+         */
+        post: operations["post_medium_report_medium_report_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -742,6 +782,59 @@ export interface components {
             t_utc: string;
             traffic_light: components["schemas"]["TrafficLightState"];
         };
+        /**
+         * ReportRequest
+         * @description ``POST /medium/report``: draft the post-job report of one stage.
+         */
+        ReportRequest: {
+            /** Stage */
+            stage: number;
+        };
+        /**
+         * ReportResponse
+         * @description A drafted report with its checks.
+         *
+         *     ``markdown`` is the report text; ``citations`` are the tool results behind every number in
+         *     it. ``format_problems`` lists what the format check found and ``uncited_numbers`` the printed
+         *     numbers no citation supports; both are empty when the report is satisfied.
+         */
+        ReportResponse: {
+            /** Citations */
+            citations: components["schemas"]["ToolCitation"][];
+            /** Format Problems */
+            format_problems: string[];
+            /** Markdown */
+            markdown: string;
+            result: components["schemas"]["ReportResult"];
+            /** Stage */
+            stage: number;
+            /**
+             * T Utc
+             * Format: date-time
+             */
+            t_utc: string;
+            /** Unavailable Tools */
+            unavailable_tools: string[];
+            /** Uncited Numbers */
+            uncited_numbers: string[];
+        };
+        /**
+         * ReportResult
+         * @description Outcome of drafting and checking a post-job report (Requirements 12.2, 12.2a-12.2c).
+         *
+         *     ``satisfied`` is the conjunction of the three checks: citing tools alone is not enough.
+         *     A value that disagrees with that conjunction is rejected at construction.
+         */
+        ReportResult: {
+            /** Every Number Cites Tool */
+            every_number_cites_tool: boolean;
+            /** Report Drafted */
+            report_drafted: boolean;
+            /** Report Format Valid */
+            report_format_valid: boolean;
+            /** Satisfied */
+            satisfied: boolean;
+        };
         /** SeismicEvent */
         SeismicEvent: {
             /** Cluster Id */
@@ -987,6 +1080,27 @@ export interface components {
             /** V Inj Bbl */
             v_inj_bbl: number;
         };
+        /**
+         * TimelineEntry
+         * @description One annotated moment of a stage's DEBRIEF timeline (Requirement 12.1).
+         *
+         *     ``label`` is computed by the core (it may carry numbers such as a breakdown pressure), so the
+         *     UI shows it as is.
+         */
+        TimelineEntry: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "breakdown" | "max_pressure" | "shut_in" | "largest_event" | "tl_change";
+            /** Label */
+            label: string;
+            /**
+             * T Utc
+             * Format: date-time
+             */
+            t_utc: string;
+        };
         /** ToolCitation */
         ToolCitation: {
             /**
@@ -1082,6 +1196,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertTrigger"][];
+                };
+            };
+            /** @description Rejected argument, or the stress config blocks it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown stage or fault plane */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A request field is missing or invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Server data unreadable, or unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stage data is still loading */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_debrief_timeline_debrief_timeline_get: {
+        parameters: {
+            query: {
+                /** @description Stage number. */
+                stage: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineEntry"][];
                 };
             };
             /** @description Rejected argument, or the stress config blocks it */
@@ -1403,6 +1585,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediumMessage"];
+                };
+            };
+            /** @description Rejected argument, or the stress config blocks it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown stage or fault plane */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description A request field is missing or invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Server data unreadable, or unexpected error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Stage data is still loading */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_medium_report_medium_report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportResponse"];
                 };
             };
             /** @description Rejected argument, or the stress config blocks it */

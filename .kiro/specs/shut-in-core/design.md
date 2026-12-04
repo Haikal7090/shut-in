@@ -122,10 +122,11 @@ sequenceDiagram
   API->>Core: build_stage_bundle(stage=3)
   Core-->>API: StageBundle (telemetry, sorted 3D events, key_moments, planes, well_trajectory)
   API-->>UI: StageBundle JSON (< 2 MB gzipped)
-  UI->>UI: scrub / advance UTC clock locally (< 200 ms) + optional GET /replay/state
+  UI->>UI: scrub / advance UTC clock locally (< 200 ms) + optional GET /replay/state, GET /slip/replay
 
   Note over UI,Med: alerts and Q&A run async, never block the loop
-  UI-)API: POST /medium/alert or POST /medium/ask (async)
+  UI-)API: POST /alerts/detect (elapsed data-time interval) -> list[AlertTrigger]
+  UI-)API: POST /medium/alert (per trigger) or POST /medium/ask (async)
   API->>Med: handle_alert / handle_question
   Med->>MCP: get_replay_state / get_seismicity / assess_slip
   MCP->>Core: core functions
@@ -150,22 +151,38 @@ its own timer and the message is appended whenever it arrives. This satisfies th
 
 ```
 core/shutin_core/
-  schemas.py          # Pydantic v2 models (single source of truth)
+  schemas.py          # Pydantic v2 models (single source of truth), incl. AppConfig, ToolEnvelope[T]
+  errors.py           # FpaParseError, CatalogueParseError, StressConfigError
+  config.py           # load_app_config(dict) -> AppConfig, read_yaml(path), traffic_light_config()
+  filters.py          # events_for_stats, events_for_3d, verified_located
   ingest/
-    fpa.py            # parse .FPA -> list[TelemetryFrame] + IngestMeta
+    fpa.py            # parse .FPA -> list[TelemetryFrame] + IngestMeta; source_to_utc helper
     catalogue.py      # parse GES .xlsx -> list[SeismicEvent] + counts
-    alignment.py      # clock-offset lag measurement + validation
-  replay.py           # ReplayIndex, get_replay_state, visible-event filtering
+    alignment.py      # find_downhole_pump_start, measure_onset_lag, scan_offsets
+    survey.py         # GDR 1283 survey -> well trajectory; check-shot fallback
+    slices.py         # read/write processed per-stage slices (parquet + manifest.json)
+  replay.py           # ReplayIndex, state_at, visible-event filtering
+  key_moments.py      # compute_key_moments, level_changes
   traffic_light.py    # level from trailing window, change detection
-  seismic_stats.py    # Mc (maxc+0.2), Aki-Utsu b-value, bootstrap
+  seismic_stats.py    # Mc (maxc+0.2), Aki-Utsu b-value, bootstrap, window_stats
+  alerts.py           # detect_triggers: tl_change and slip_threshold AlertTriggers
+  bundle.py           # build_stage_bundle (downsampling, key moments, planes, trajectory)
+  repository.py       # StageRepository: cached per-stage index/planes/bundle, slip_at, provenance
   geomech/
-    planes.py         # PCA plane fit per cluster -> FaultPlane
-    slip.py           # slip tendency, DCFS, SHmax band, scenarios
+    planes.py         # PCA plane fit per cluster -> FaultPlane; angle_to_reference
+    slip.py           # slip tendency, DCFS, SHmax band, scenarios, post-telemetry pair
     stress.py         # load + validate stress_state.yaml -> StressState
+    pressure.py       # bottomhole_pressure_psi, hydrostatic_pore_pressure_psi
   units.py            # explicit unit conversions (psi<->SI, bbl<->m3, deg)
   forecast.py         # P2: seismogenic index, G-R, Omori (extension point)
+core/scripts/build_demo_slices.py   # offline ingest from an external raw-data path
 core/tests/           # unit + Hypothesis property tests
 ```
+
+`config/app.yaml` holds every non-stress setting (clock offset, traffic-light thresholds, alignment
+thresholds, pressure constants, Medium timeout and slip-alert fraction, demo start per stage relative
+to shut-in, `validation.plane_tolerance_deg`). `config/stress_state.yaml` holds the sourced stress values.
+Both are read by scripts and adapters via `read_yaml`; core functions receive plain dicts or models.
 
 ### `shutin_core.ingest.fpa`
 
@@ -177,10 +194,13 @@ def parse_fpa(text: str, clock_offset_h: float = -5.0) -> FpaIngestResult: ...
   tab-separated data rows.
 - Selects channels `Time (min)`, `A1: Treating Pressure`, `A2: Line Pressure`, `Slurry Rate`,
   `A31: Temp`.
-- Any value ≤ `SENTINEL_THRESHOLD` (−1,000) becomes `None` (missing), never a number.
-- `t_utc = start_local - timedelta(hours=clock_offset_h)` (where `clock_offset_h = -5.0` denotes the
+- Any value ≤ `SENTINEL_THRESHOLD` (−1,000) becomes `None` (missing), never a number. Because
+  `TelemetryFrame.q_slurry_bpm` is non-optional, a row whose `Slurry Rate` is a sentinel is excluded
+  and logged, never coerced to 0 (the real Stages 1–3 contain no such rows).
+- A single helper `source_to_utc(t_local, clock_offset_h)` computes
+  `t_utc = t_local - timedelta(hours=clock_offset_h)` (where `clock_offset_h = -5.0` denotes the
   UTC−5 source timezone, i.e. adding +5 h to reach UTC), stored timezone-aware; the applied timezone
-  offset is recorded in `IngestMeta.clock_offset_h`.
+  offset is recorded in `IngestMeta.clock_offset_h`. The alignment module reuses the same helper.
 - Derives `v_inj_bbl` by cumulative trapezoidal integration of `q_slurry_bpm` over time.
 - Takes `text` (not a path) so the function is pure and property-testable; a thin script reads the
   file and passes its contents.
@@ -193,28 +213,67 @@ def parse_catalogue(rows: list[list[str]]) -> CatalogueIngestResult: ...
 
 - Locates the header row whose trimmed leading cells start with `Source` then `Trig Date`,
   skipping the glossary rows above it; trims header whitespace.
-- Parses origin time (UTC from `Origin Date` d/m/yyyy + `Origin Time`), X/Y/depth (ft), Mw
+- Parses origin time (UTC from `Origin Date` d/m/yyyy + `Origin Time`; string cells and
+  `datetime`/number cells from the spreadsheet reader are both accepted), X/Y/depth (ft), Mw
   (`MomMag`, with −20 → missing), cluster id, quality, error, and location method.
+- `Cluster == 0` is kept as `"Cluster-0"` (the main event cloud in Stages 2–3), not mapped to `None`.
 - Maps `Location` to a `QualityTier`: `L2 msmx`→`verified`, `Boot msmx`→`low_confidence`,
-  `Unloc msmx`→`unlocated`, `L2 Check`→`check_shot`.
+  `Unloc msmx`→`unlocated`, `L2 Check`→`check_shot`. An unknown `Location` string raises
+  `CatalogueParseError` naming the value. Unlocated events carry `None` coordinates.
 - Returns both the full event list (including check shots) and the raw ingested row count, so
   Requirement 2.5 can assert counts before the exclusions of 2.4.
 
 ### `shutin_core.ingest.alignment`
 
 ```python
+def find_downhole_pump_start(
+    frames: Sequence[TelemetryFrame],
+    min_rate_bpm: float = 1.0,
+    min_pressure_psi: float = 500.0,
+) -> datetime: ...   # source-clock (local) pump start
+
 def measure_onset_lag(
-    pump_start_utc: datetime,
+    pump_start_local: datetime,
     event_times_utc: Sequence[datetime],
     offset_h: float,
 ) -> AlignmentResult: ...
+
+def scan_offsets(
+    pump_start_local: datetime,
+    event_times_utc: Sequence[datetime],
+    candidates_h: Sequence[float],
+) -> list[AlignmentResult]: ...
 ```
 
-- Counts located events in the 30 min before downhole pump start (`q_slurry_bpm > 1.0` and
-  `p_treat_psi > 500 psi`, skipping zero-pressure surface priming) versus the first 30 min after,
-  for a candidate timezone offset, and reports the ratio plus a pass/fail requiring both
-  `n_post_start_30min > 0` and `pre_start_ratio <= PRE_START_RATIO_MAX` (default 0.1).
-- Result is stored and surfaced in the provenance panel (Requirement 3.3).
+- `find_downhole_pump_start` requires `q_slurry_bpm > 1.0` and `p_treat_psi > 500 psi`, so zero-pressure
+  surface line priming (present in Stage 2, minutes 0–40) is not mistaken for downhole injection start.
+- `measure_onset_lag` converts `pump_start_local` with `source_to_utc(pump_start_local, offset_h)`,
+  counts located events in the 30 min before versus the first 30 min after that instant, and reports
+  `pre_start_ratio = n_pre / max(1, n_post)` plus `passed = n_post > 0 and pre_start_ratio <= PRE_START_RATIO_MAX`
+  (default 0.1, from `alignment.pre_start_ratio_max`). Taking the local pump start means the candidate
+  offset moves the pump start relative to the events, which is what the property tests vary.
+- `scan_offsets` evaluates a list of candidate offsets (the ingest script uses −7, −6, −5, −4, +5, +6)
+  and identifies the passing offset with the lowest pre-start ratio.
+- The configured offset's result is stored in the slice manifest and surfaced in the provenance panel
+  (Requirement 3.3).
+
+### `shutin_core.ingest.survey` and `shutin_core.ingest.slices`
+
+- `parse_survey(rows)` builds the well trajectory from the GDR 1283 survey: East/North/TVD columns when
+  present, otherwise minimum-curvature from MD/inclination/azimuth. `trajectory_from_check_shots(events)`
+  is the depth-ordered fallback when the survey file is absent. The trajectory carries a source label
+  (`"GDR 1283 survey"` or `"check_shot_fallback"`).
+- `slices.py` writes and reads per-stage `telemetry.parquet` (full 1 s), `events.parquet` (all events,
+  including check shots), `trajectory.parquet`, and `manifest.json` (`IngestMeta`, `n_ingested`,
+  `AlignmentResult`, trajectory source, dataset credits). Reading returns Pydantic models with
+  timezone-aware UTC datetimes. `core/scripts/build_demo_slices.py` reads raw files from `--raw-dir` or
+  `SHUTIN_RAW_DIR`, runs `scan_offsets`, exits non-zero if the configured offset fails Requirement 3.2,
+  and fails if `data/processed/` reaches 20 MB.
+
+### `shutin_core.filters`
+
+- `events_for_stats(events)` drops `check_shot`; `events_for_3d(events)` drops `unlocated` and
+  `check_shot`; `verified_located(events)` feeds plane fitting (Requirement 2.4, Property 5).
 
 ### `shutin_core.replay`
 
@@ -231,8 +290,41 @@ class ReplayIndex:
 - **Past the end of telemetry** (`.FPA` stops 13–34 min after shut-in): returns `q_slurry_bpm = 0`,
   `p_treat_psi = None`, `p_line_psi = None`, flag `post_telemetry = True`, and keeps serving
   seismic state (Requirement 4.6a).
+- Before the telemetry start, `state_at` returns the first frame's pre-pump state (rate 0).
 - The frontend owns the wall-clock timer and speed (1×–600×); the core is time-agnostic and only
   answers "what is the state at this UTC instant".
+
+### `shutin_core.key_moments`, `alerts`, `bundle`, `repository`
+
+```python
+def compute_key_moments(frames, events, tl_cfg) -> list[KeyMoment]: ...
+def level_changes(events, tl_cfg) -> list[LevelChangeEvent]: ...
+def detect_triggers(prev_tl, curr_tl, prev_slips, curr_slips, mu, slip_alert_fraction,
+                    stage, t_utc) -> list[AlertTrigger]: ...
+def build_stage_bundle(...) -> StageBundle: ...
+
+class StageRepository:
+    @classmethod
+    def load(cls, data_dir, app_cfg, stress) -> "StageRepository": ...
+    def slip_at(self, stage, t_utc, scenario, mu) -> list[SlipAssessment]: ...
+    def provenance(self, stage) -> ProvenanceInfo: ...
+```
+
+- `compute_key_moments` yields `breakdown` (rule documented in code, checked against the Stage 2 job
+  summary of 6,817 psi @ 4.7 bpm), `max_pressure`, `shut_in` (last transition of rate to zero after
+  pumping), `largest_event`, and `tl_change`. `level_changes` sweeps `level_at`/`detect_change` over
+  event times and window-expiry times (event time + window) so level drops are captured.
+- `detect_triggers` emits a `tl_change` trigger from `detect_change`, and a `slip_threshold` trigger
+  when a plane's `ts_max` crosses `slip_alert_fraction · μ` upward (default 0.8). The triggering event
+  tier is carried in `detail` so low-confidence triggers can be flagged (Requirement 5.4).
+- `build_stage_bundle` downsamples telemetry while preserving extremes (the max-pressure sample stays
+  exact), sets `events_3d` from `events_for_3d`, `t_end_utc = max(last event, shut_in + 4 h)`,
+  `t_demo_start_utc` from the per-stage demo offset relative to shut-in in `config/app.yaml`, and
+  `last_recorded_shutin_p_psi` from the last non-missing treating pressure after shut-in.
+- `StageRepository` is the only stateful component: it caches per stage the `ReplayIndex`, fitted
+  planes, bundle, alignment result and provenance. It contains no physics. `slip_at` derives bottomhole
+  pressure from the frame with `bottomhole_pressure_psi`, or switches to `assess_slip_post_telemetry`
+  when the frame is `post_telemetry`, so neither the UI nor the adapters compute bottomhole pressure.
 
 ### `shutin_core.traffic_light`
 
@@ -246,7 +338,7 @@ def level_at(
 def detect_change(prev: TrafficLightState, curr: TrafficLightState) -> LevelChangeEvent | None: ...
 ```
 
-- Level is computed from the max Mw among events in the trailing window ending at `t_utc`.
+- Level is computed from the max Mw among events (from `events_for_stats`) in the trailing window ending at `t_utc`.
 - Thresholds are configurable (defaults: yellow ≥ 0.5, red ≥ 1.0).
 - Low-confidence (`low_confidence`) events count only when `cfg.include_low_confidence` is true
   (default true, but the triggering event's tier is reported so the alert can flag it).
@@ -282,13 +374,18 @@ def fit_plane_pca(points_ft: NDArray, cluster_id: str) -> FaultPlane | None: ...
 def fit_planes(events: Sequence[SeismicEvent], min_events: int = 30) -> list[FaultPlane]: ...
 ```
 
-- Uses only `verified` (L2) located events. Fits one plane per cluster with ≥ 30 events; clusters
-  below the threshold return `None` / are skipped.
+- Uses only `verified` (L2) located events. Fits one plane per cluster with ≥ 30 events (including
+  the `Cluster-0` main cloud), with stable `plane_id = "Fault-{cluster}"`; clusters below the
+  threshold return `None` / are skipped.
 - PCA: the plane normal is the smallest-variance eigenvector of the centred coordinate covariance.
   Reports strike and dip (right-hand rule), centroid, `n_events`, and a planarity measure
   `1 − λ3/λ2` (ratio of the smallest to the middle eigenvalue).
-- A validation helper reports the angular difference between the fitted Stage 2–3 planes and the
-  published mean plane (strike N15°E, dip 80°; Brisson & Lecampion 2026).
+- `angle_to_reference(plane, strike_deg, dip_deg) -> float` returns the acute angle in [0°, 90°]
+  between plane normals (invariant to normal sign). It is used to report the angular difference
+  between the fitted Stage 2–3 planes and the published mean plane (strike N15°E, dip 80°;
+  Brisson & Lecampion 2026) as a validation metric (Requirement 7.5). The acceptance tolerance is
+  `validation.plane_tolerance_deg` in `config/app.yaml` (30°, set from FORGE L2 data where the main
+  clouds sit ~18.6°–19.3° from the reference and sub-clusters span 1.1°–27.1°).
 
 ### `shutin_core.geomech.stress` and `shutin_core.geomech.slip`
 
@@ -318,9 +415,15 @@ def assess_slip(
 - Resolves normal/shear traction on the plane from the stress tensor, computes
   `Ts = τ / (σn − p)` with `σn' = σn − p`, and `ΔCFS = Δτ − μ·Δσn'` relative to `p_ref_psi`
   (pre-job pore pressure). The sign convention is documented in code.
-- When surface treating pressure is missing (post-telemetry shut-in), the caller passes a bounded
-  pressure: upper = last recorded shut-in bottomhole pressure, lower = pre-job hydrostatic; the
-  result carries a `post_telemetry` flag so the UI can label it (Requirement 8.5a).
+- When surface treating pressure is missing (post-telemetry shut-in),
+  `assess_slip_post_telemetry(plane, p_lower_psi, p_upper_psi, ...)` returns a pair of assessments:
+  upper = last recorded shut-in bottomhole pressure, lower = pre-job hydrostatic. Both carry
+  `post_telemetry = True` so the UI can label them (Requirement 8.5a).
+- `shutin_core.geomech.pressure` provides `bottomhole_pressure_psi(p_surface_psi, depth_tvd_ft,
+  rho_ppg=8.4, p_friction_psi=0.0) = p_surface + 0.052·ρ·TVD − p_friction` and
+  `hydrostatic_pore_pressure_psi(depth_tvd_ft, stress)`. Constants come from `config/app.yaml`.
+- `load_stress_state` treats `shmax.preferred_psi_per_ft: null` as the documented "no preferred value",
+  not as a missing source, and resolves each source key to a citation for the provenance panel.
 
 ### FastAPI (REST)
 
@@ -333,11 +436,19 @@ responses are Pydantic models.
 | `GET /stages/{stage}/bundle` | `StageBundle` (chart telemetry, sorted 3D events, `key_moments`, `fault_planes`, `well_trajectory`) |
 | `GET /replay/state?stage&t_utc` | `ReplayState` |
 | `GET /seismicity?stage&t_from&t_to&min_quality` | events or `SeismicStats` |
-| `GET /fault-planes?stage` | `list[FaultPlane]` + validation metric |
+| `GET /fault-planes?stage` | `list[FaultPlane]` + reference-angle validation metric (vs N15°E / 80°) |
 | `POST /slip` (`plane_id`, `p_bh_psi`, `scenario`, `mu`) | `SlipAssessment` |
+| `GET /slip/replay?stage&t_utc&scenario&mu` | `list[SlipAssessment]` for all planes via `StageRepository.slip_at` (post-telemetry pairs past the `.FPA` end) |
+| `POST /alerts/detect` (`stage`, `t_prev_utc`, `t_utc`, `scenario`, `mu`) | `list[AlertTrigger]` from `detect_triggers` |
 | `POST /medium/alert` (`AlertTrigger`) | `MediumMessage` |
 | `POST /medium/ask` (`MediumQuestionRequest`) | `MediumMessage` |
-| `GET /provenance` | datasets, clock offset, stress sources, alignment result |
+| `GET /provenance?stage` (default 3) | `ProvenanceInfo`: datasets with authors, clock offset, stress sources, alignment result |
+| `POST /forecast` (P2) | `ForecastResult` |
+
+`GET /slip/replay` and `POST /alerts/detect` are additive to the original contract. They exist so the
+frontend never computes bottomhole pressure or trigger logic itself. Config (`app.yaml`,
+`stress_state.yaml`) and the `StageRepository` load at startup from `SHUTIN_DATA_DIR` (default
+`data/processed`); CORS origins come from an environment variable; responses are gzip-compressed.
 
 ### MCP server (tools over the same core)
 
@@ -352,7 +463,11 @@ become the tool output schema. The same server backs The Medium and Kiro at dev 
 | `assess_slip(plane_id, p_bh_psi, scenario, mu)` | slip-tendency band, ΔCFS, stress inputs with sources |
 | `forecast_seismicity(v_add_bbl, rate_bpm)` (P2) | expected N(≥M), P(M ≥ m), parameters used |
 
-Each tool result embeds the source(s) of the numbers it returns so The Medium can cite them.
+`get_replay_state(t_utc, stage=None)` resolves the stage from `t_utc` when `stage` is omitted. Every
+tool returns a `ToolEnvelope[T]` (`tool`, `t_utc`, `result`, `sources`, flattened numeric `values`), so
+The Medium can build `ToolCitation`s without re-reading the result. Tool bodies only call core and
+repository functions and contain no arithmetic. The stdio entry point is `python -m shutin_mcp`, registered
+for Kiro in `.kiro/settings/mcp.json`; the same FastMCP instance is hosted in the API process.
 
 ### The Medium (agent)
 
@@ -365,8 +480,13 @@ class RuleBasedFallback:
     def answer(self, req: MediumQuestionRequest, tool_results: ToolResults) -> MediumMessage: ...
 ```
 
-- Triggers: a traffic-light change, slip tendency crossing a configurable fraction of μ, or a
-  free-text operator question (`POST /medium/ask`, Requirement 9.3).
+- Package layout: `citations.py` (number extraction and `check_message`), `tools.py` (`ToolClient`
+  protocol and an MCP-backed in-process client), `llm.py` (`LLMAdapter`, `UnavailableLLMAdapter` as the
+  default while no provider is chosen, `ScriptedLLMAdapter` for tests), `prompt.py`, `fallback.py`,
+  `medium.py` (async `handle_alert` / `handle_question` orchestrator).
+- Triggers: a traffic-light change, slip tendency crossing a configurable fraction of μ
+  (`medium.slip_alert_fraction_of_mu`, default 0.8), or a free-text operator question
+  (`POST /medium/ask`, Requirement 9.3). The timeout is `medium.llm_timeout_s` (default 4.0 s).
 - On a trigger or question, the agent first calls MCP tools to fetch the numbers and their sources,
   then asks the LLM to compose a message **from those tool results only** (or decline plainly if
   the question cannot be answered from available data). The message records which tools it cited.
@@ -384,7 +504,21 @@ class RuleBasedFallback:
 - Preloads `StageBundle` on stage selection and binary-searches `origin_utc <= t_utc` locally so
   scrubber drags update all views well under 200 ms even over high-latency cloud connections.
 - TS types in `web/src/types/` are generated from FastAPI's OpenAPI schema (`schemas.py` →
-  `openapi.json` → `openapi-typescript`), never hand-written.
+  `api/scripts/export_openapi.py` → `web/openapi.json` → `openapi-typescript`), never hand-written.
+  Helper code lives in `web/src/util/` (the root `.gitignore` ignores `lib/`).
+- The replay clock (`web/src/replay/clock.ts`) is a pure `advanceClock(tUtcMs, speed, dWallMs)` clamped
+  to the stage range, with speeds 1×, 10×, 60×, 300×, 600×; it is the subject of Property 7.
+- The alert loop throttles `POST /alerts/detect` over the elapsed data-time interval and fires
+  `POST /medium/alert` per trigger without awaiting; slip bands come from `GET /slip/replay`.
+- The geomechanics panel shows each plane's slip-tendency band against μ, the scenario toggle with an
+  explanation of the two σhmin values (read from `SlipAssessment.inputs`/`sources`), post-telemetry
+  lower/upper bounds, "hydraulically open" when `ts_*` is `null`, and the reference-angle metric.
+- Pressure cards show "—" with a "no telemetry" label when `p_treat_psi`/`p_line_psi` are `null`.
+- The provenance panel (`GET /provenance`) lists GDR 1379 and GDR 1558 with authors (Dyer, Karvounis &
+  Bethmann, Geo-Energie Suisse; CC-BY), the clock offset, the stress-value sources, and the alignment
+  result (Requirements 3.3, 10.2, 10.2a, 10.2b). It is reachable from the top bar. Criterion 10.2c
+  makes 10.2–10.2b conditional on the panel's presence; the panel itself is required by 3.3.
+- FORECAST and DEBRIEF tabs are disabled in P1.
 - 3D cloud: Plotly `scatter3d`, event size ∝ Mw, colour by quality tier (verified `--ecto` vs
   low-confidence `--ecto-dim`), glow fading with event age; fault planes as translucent surfaces;
   well trajectory as a line (from GDR 1283 survey, or check-shot perforation fallback if absent).
@@ -419,6 +553,29 @@ class Severity(str, Enum):
     warning = "warning"
     critical = "critical"
 ```
+
+### Configuration and tool envelope (additive models)
+
+```python
+class AppConfig(BaseModel):          # mirrors config/app.yaml
+    clock: ClockConfig               # pumping_clock_offset_h (default -5)
+    traffic_light: TrafficLightConfig
+    alignment: AlignmentConfig       # window_minutes, pre_start_ratio_max, min_pump_rate_bpm, min_pump_pressure_psi
+    pressure: PressureConfig         # rho_ppg, p_friction_psi
+    medium: MediumConfig             # llm_timeout_s, slip_alert_fraction_of_mu, llm_provider
+    demo: DemoConfig                 # default_stage, per-stage demo start relative to shut-in (min)
+    validation: ValidationConfig     # plane_tolerance_deg
+
+class ToolEnvelope(BaseModel, Generic[T]):   # returned by every MCP tool
+    tool: str
+    t_utc: AwareDatetime
+    result: T
+    sources: dict[str, str]
+    values: dict[str, float]         # flattened numbers The Medium turns into ToolCitations
+```
+
+All UTC fields use `AwareDatetime`, so naive datetimes are rejected at the schema layer.
+`IngestMeta.start_local` stays naive because it is the raw source-clock reading.
 
 ### Ingest and telemetry
 
@@ -623,6 +780,21 @@ class MediumMessage(BaseModel):
     text: str
     citations: list[ToolCitation]    # every number in text traces here
     source: Literal["llm", "fallback"]
+```
+
+### DEBRIEF (P3 extension point)
+
+```python
+class TimelineEntry(BaseModel):      # P3 only
+    t_utc: AwareDatetime
+    kind: str
+    label: str
+
+class ReportResult(BaseModel):       # P3 only
+    report_drafted: bool
+    report_format_valid: bool
+    every_number_cites_tool: bool
+    satisfied: bool                  # conjunction of the three (Req 12.2c)
 ```
 
 ### Forecast (P2 extension point)
@@ -858,7 +1030,12 @@ in the core swallows a bad input silently, and nothing in the agent path can blo
 
 - **Malformed `.FPA`** (missing start line or channel block): raise `FpaParseError` naming the line.
   The ingest script reports the file and aborts that file only.
-- **Sentinel values** (≤ −1,000): expected, not an error — masked to `None` (Property 1).
+- **Sentinel values** (≤ −1,000): expected, not an error — masked to `None` (Property 1). A sentinel
+  `Slurry Rate` row is excluded and logged, never coerced to 0.
+- **Unknown `Location` string:** raise `CatalogueParseError` naming the value.
+- **Clock alignment failure:** the ingest script exits non-zero when the configured offset fails
+  Requirement 3.2 (`n_post > 0` and `pre_start_ratio <= 0.1`).
+- **Slice size:** the ingest script fails if `data/processed/` reaches 20 MB.
 - **Missing `Mw`** (−20) and **unlocated events**: expected — stored as `None` / `unlocated`, kept
   in the catalogue but excluded by the relevant filters (Properties 4, 5).
 - **Catalogue header not found:** raise `CatalogueParseError` after scanning a bounded number of
@@ -913,8 +1090,17 @@ real-data calibration, UI rendering, and deployment.
 ### Property-based tests (Hypothesis)
 
 - Library: **Hypothesis** (do not hand-roll generators for randomised coverage).
-- Each of Properties 1–23 is implemented by a **single** Hypothesis test, configured to run **at
-  least 100 iterations** (`@settings(max_examples=100)` or higher).
+- Each of Properties 1–23 is implemented by a **single** property-based test, configured to run **at
+  least 100 iterations** (`@settings(max_examples=100)` or higher). Properties 1–6 and 8–21 live in
+  `core/tests/properties/` (one file per property, e.g. `test_p17_plane_recovery.py`) and use
+  Hypothesis; Properties 22–23 live in `agent/tests/properties/` and use Hypothesis. Property 7 (replay
+  clock) lives in the frontend (`web/src/replay/clock.prop.test.ts`) and uses **fast-check** with
+  `numRuns >= 100`, because the design places the clock in the frontend. Property 8 is also mirrored
+  in fast-check against the frontend lookup in `web/src/replay/visible.ts`.
+- Shared primitives live in `core/tests/strategies.py`; composite strategies specific to one module
+  stay in that module's test file. A `data` pytest marker skips tests when `data/processed/` is absent.
+- Public helpers without a numbered property (units, config, survey, slices, pressure,
+  `angle_to_reference`) get supplementary Hypothesis tests under `core/tests/unit/` per `tech.md`.
 - Each test is tagged with a comment referencing its design property, in the format:
   **Feature: shut-in-core, Property {number}: {property text}**.
 - Strategies are bounded by the `domain-physics.md` valid ranges and reused across tests (shared
@@ -940,13 +1126,16 @@ Focused cases that complement the properties:
 These assert against the real demo slices and do not vary with generated input:
 
 - **Calibration maxima (Requirements 1.4, 1.4a):** per stage, max treating pressure and slurry rate
-  within 1% of 6,135/54.8, 7,077/36.4, 7,229/35.7 — asserted from pressure/rate only, independent of
-  `v_inj_bbl`.
+  within 1% of 6,135/54.8, 7,077/36.4, 7,229/35.7 — asserted from pressure/rate only, with no
+  reference to `v_inj_bbl` (1.4a: the check is independent of the volume derivation in 1.5).
 - **Ingested counts (Requirement 2.5):** `n_ingested` equals 5,264 / 6,732 / 24,645.
 - **Clock alignment (Requirement 3.2):** with the configured offset, the pre-start located-event
   ratio is below threshold on the demo slice.
-- **Published-plane validation (Requirement 7.5):** the fitted Stage 2–3 planes are within an agreed
-  angular tolerance of N15°E / 80°.
+- **Published-plane validation (Requirement 7.5):** the fitted Stage 2–3 planes report a finite angle
+  to N15°E / 80° and fall within `validation.plane_tolerance_deg` (30°).
+- **Bundle size and post-telemetry (Requirements 4.6a, 4.6):** the gzipped Stage 3 bundle is < 2 MB, and
+  `state_at` past the `.FPA` end returns the post-telemetry frame without error.
+- **Processed-slice size:** the total size of `data/processed/` is < 20 MB.
 - **Replay coverage (Requirement 4.6):** the demo slice covers ≥ 4 h after shut-in.
 - **Scrub latency (Requirement 4.4):** a scrub + state fetch completes under 200 ms on demo data.
 
@@ -957,7 +1146,10 @@ These assert against the real demo slices and do not vary with generated input:
 - 3D scene snapshot: well trajectory, Mw-scaled sizes, tier colours, translucent planes
   (Requirements 4.3, 7.4).
 - `prefers-reduced-motion`: animations disabled, instant transitions (Requirement 10.3).
-- Provenance panel lists datasets, clock offset, and stress sources (Requirements 10.2–10.2b).
+- Provenance panel lists datasets with authors, clock offset, and stress sources (Requirements
+  10.2, 10.2a, 10.2b; conditional on the panel per 10.2c, whose existence is required by 3.3).
+- Geomechanics panel: scenario toggle explanation (8.2), post-telemetry label (8.5a), null pressures
+  shown as "—" (4.6a). The app opens on Stage 3 paused at `t_demo_start_utc` (10.1).
 - Generated-types check: a CI step regenerates TS types from `schemas.py` and fails if they differ
   from the committed `web/src/types/` (enforces the single-source-of-truth rule).
 

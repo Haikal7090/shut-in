@@ -71,6 +71,7 @@ import re
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final, Literal, TypeAlias, TypeVar
 
 from shutin_core.schemas import (
@@ -78,6 +79,8 @@ from shutin_core.schemas import (
     AppConfig,
     MediumMessage,
     MediumQuestionRequest,
+    ReportResponse,
+    TimelineEntry,
     ToolCitation,
 )
 
@@ -92,6 +95,7 @@ from shutin_agent.llm import (
     select_llm_adapter,
 )
 from shutin_agent.prompt import PromptKind, build_prompt
+from shutin_agent.report import build_report
 from shutin_agent.tools import ToolClient, ToolResult, ToolSpec
 
 __all__ = [
@@ -256,6 +260,27 @@ class Medium:
             raise TypeError(f"expected MediumQuestionRequest, got {type(req).__name__}")
         return await self._run("question", req)
 
+    async def handle_report(
+        self,
+        *,
+        stage: int,
+        t_start_utc: datetime,
+        t_end_utc: datetime,
+        timeline: Sequence[TimelineEntry],
+    ) -> ReportResponse:
+        """Draft the post-job report of a stage from tool results and check it (Requirement 12.2).
+
+        The text is rule-based (no LLM call), so it is reproducible and cannot be slowed by a
+        provider. A failed tool is stated as unavailable in the report; this never raises for a
+        tool problem.
+        """
+        return await build_report(
+            self._tools,
+            stage=stage,
+            t_start_utc=t_start_utc,
+            t_end_utc=t_end_utc,
+            timeline=timeline,
+        )
     # ---- Orchestration --------------------------------------------------------------------------
 
     async def _run(

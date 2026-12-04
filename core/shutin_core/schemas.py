@@ -601,6 +601,86 @@ class ForecastRequest(BaseModel):
 
 
 # --------------------------------------------------------------------------------------------
+# DEBRIEF (P3 extension point)
+# --------------------------------------------------------------------------------------------
+TimelineKind = Literal[
+    "breakdown", "max_pressure", "shut_in", "largest_event", "tl_change"
+]
+"""Kinds of :class:`TimelineEntry`: the :class:`KeyMoment` kinds."""
+
+
+class TimelineEntry(BaseModel):
+    """One annotated moment of a stage's DEBRIEF timeline (Requirement 12.1).
+
+    ``label`` is computed by the core (it may carry numbers such as a breakdown pressure), so the
+    UI shows it as is.
+    """
+
+    t_utc: UtcDatetime
+    kind: TimelineKind
+    label: str
+
+
+class ReportResult(BaseModel):
+    """Outcome of drafting and checking a post-job report (Requirements 12.2, 12.2a-12.2c).
+
+    ``satisfied`` is the conjunction of the three checks: citing tools alone is not enough.
+    A value that disagrees with that conjunction is rejected at construction.
+    """
+
+    report_drafted: bool
+    report_format_valid: bool
+    every_number_cites_tool: bool
+    satisfied: bool
+
+    @model_validator(mode="after")
+    def _satisfied_is_conjunction(self) -> "ReportResult":
+        expected = self.report_drafted and self.report_format_valid and self.every_number_cites_tool
+        if self.satisfied != expected:
+            raise ValueError(
+                "satisfied must equal report_drafted AND report_format_valid AND "
+                "every_number_cites_tool"
+            )
+        return self
+
+    @classmethod
+    def from_checks(
+        cls, *, drafted: bool, format_valid: bool, every_number_cites_tool: bool
+    ) -> "ReportResult":
+        """Build a result whose ``satisfied`` is the conjunction of the three checks."""
+        return cls(
+            report_drafted=drafted,
+            report_format_valid=format_valid,
+            every_number_cites_tool=every_number_cites_tool,
+            satisfied=drafted and format_valid and every_number_cites_tool,
+        )
+
+
+class ReportRequest(BaseModel):
+    """``POST /medium/report``: draft the post-job report of one stage."""
+
+    stage: int  # unknown stage -> 404
+
+
+class ReportResponse(BaseModel):
+    """A drafted report with its checks.
+
+    ``markdown`` is the report text; ``citations`` are the tool results behind every number in
+    it. ``format_problems`` lists what the format check found and ``uncited_numbers`` the printed
+    numbers no citation supports; both are empty when the report is satisfied.
+    """
+
+    stage: int
+    t_utc: UtcDatetime  # end of the stage replay window: the report covers the whole stage
+    markdown: str
+    citations: list[ToolCitation]
+    result: ReportResult
+    format_problems: list[str]
+    uncited_numbers: list[str]
+    unavailable_tools: list[str]  # tool calls that failed; their sections say "unavailable"
+
+
+# --------------------------------------------------------------------------------------------
 # Application config (mirrors config/app.yaml)
 # --------------------------------------------------------------------------------------------
 
