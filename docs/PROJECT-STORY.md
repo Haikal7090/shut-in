@@ -53,7 +53,7 @@ Fault planes come from PCA on verified event clusters. The normal is the smalles
 ## Accomplishments that we're proud of
 
 - **All three modes work end to end.** LIVE with the geomechanics layer, FORECAST and DEBRIEF are implemented, and 205 Python and 271 web tests pass.
-- **The Stage 3 finding comes straight from the data.** The pumps stop at 16:16:16 UTC, and the Mw 1.26 event follows 2.0 hours later.
+- **The Stage 3 finding comes straight from the data.** The app detects shut-in at 16:16:17 UTC, and the Mw 1.26 event (18:16:36 UTC) follows 2.0 hours later.
 - **No invented numbers.** Every figure the user sees comes from `shutin_core` through an API endpoint or an MCP tool, and The Medium cites the tool for each one. A report that fails the citation check is labelled as not satisfied.
 - **Uncertainty is visible.** Both $\sigma_{hmin}$ scenarios, the SHmax slip-tendency band and the dimmed low-confidence events are shown instead of hidden.
 - **It cannot break the demo.** The Medium falls back to rule-based messages when no LLM is available, and the replay never waits for it.

@@ -1,8 +1,9 @@
 # Kiro log
 
 How SHUT-IN was built with Kiro. Everything in the "Evidence from the repository" sections is read
-from the repo (git history, `.kiro/`, test files). Sections marked **TODO (author)** need first-hand
-memory of the Kiro sessions and are left blank on purpose. Do not fill them with guesses.
+from the repo (git history, `.kiro/`, test files). "From the Kiro sessions" comes from the Kiro chat
+history. Items marked **TODO (teammate)** still need first-hand notes from the P3 sessions. Do not
+fill them with guesses.
 
 ## Evidence from the repository
 
