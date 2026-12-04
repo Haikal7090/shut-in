@@ -165,6 +165,34 @@ npm --prefix web run check:types
   Pydantic models in `core/shutin_core/schemas.py`. Regenerate both with
   `npm --prefix web run gen:types` and commit them; never edit them by hand.
 
+## How we used Kiro
+The project was built spec-first in Kiro, and everything Kiro reads or runs is committed in
+[`.kiro/`](.kiro/) at the repository root.
+- **Steering (`.kiro/steering/`, 4 files).** `product.md`, `tech.md`, `domain-physics.md` and
+  `design-system.md` hold the standing rules Kiro follows in every session: the data contracts,
+  the "LLMs never produce physics numbers" rule, UTC as canonical time, explicit field units, the
+  sourced stress state with its two σhmin scenarios, valid ranges, and the visual design tokens.
+- **Spec (`.kiro/specs/shut-in-core/`).** `requirements.md` (12 requirements), `design.md`
+  (architecture, Pydantic contracts, API and MCP tools, and 23 numbered correctness properties)
+  and `tasks.md` (29 top-level tasks, all ticked: P1 LIVE and geomechanics, then the P2 FORECAST
+  and P3 DEBRIEF stretch work, started only after the P1 checkpoint passed).
+- **Property-based testing.** The correctness properties in `design.md` became Hypothesis tests in
+  `core/tests/` and `agent/tests/` (for example slip-band, forecast formulas, forecast
+  monotonicity and report provenance). Valid ranges from `domain-physics.md`
+  are used as the Hypothesis strategies.
+- **Hooks (`.kiro/hooks/`, 3 hooks, each on file save).**
+  `physics-pbt-guard` runs the core test suite when `core/shutin_core/**` changes;
+  `openapi-types-sync` regenerates `web/openapi.json` and the TypeScript types when
+  `schemas.py` or an API route changes, so the types are never hand-written;
+  `no-llm-math-guard` checks that agent and MCP code adds no hardcoded or computed physics
+  numbers and runs the citation tests.
+- **MCP (`.kiro/settings/mcp.json`).** One server, `shutin-mcp`, wraps `shutin_core` as tools
+  (`get_replay_state`, `get_seismicity`, `get_fault_planes`, `assess_slip`,
+  `forecast_seismicity`). Kiro used it during development to query the real FORGE slices, and The
+  Medium calls the same server inside the app, so both read identical numbers.
+- **Setup notes.** [docs/KIRO-SETUP.md](docs/KIRO-SETUP.md) (in Indonesian) records the intended
+  workflow: review requirements against steering, generate the design, then generate and run tasks.
+
 ## Register the MCP server in Kiro
 
 The MCP server (`python -m shutin_mcp`, stdio) exposes `get_replay_state`, `get_seismicity`,
