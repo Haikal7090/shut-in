@@ -2,8 +2,7 @@
 
 How SHUT-IN was built with Kiro. Everything in the "Evidence from the repository" sections is read
 from the repo (git history, `.kiro/`, test files). "From the Kiro sessions" comes from the Kiro chat
-history. Items marked **TODO (teammate)** still need first-hand notes from the P3 sessions. Do not
-fill them with guesses.
+history. The P3 entries come from the chat history of the P3 session. Nothing is filled in from memory.
 
 ## Evidence from the repository
 
@@ -74,8 +73,9 @@ the app, so both see the same numbers and every number carries its tool name.
 ## From the Kiro sessions (author)
 
 Entries below come from the Kiro chat history of the sessions that created the spec and ran P1,
-the property-test batch, the UI polish, the hooks and P2. P3 was built by a teammate in separate
-Kiro sessions (`_TODO_: add P3 session entries below`).
+the property-test batch, the UI polish, the hooks and P2. P3 was built in a separate
+Kiro session. The P3 entries come from the Kiro chat history of the session "Complete Tasks 28 Through 29"
+(2026-12-04 UTC, Vibe mode with Autopilot).
 
 ### Key prompts
 
@@ -124,8 +124,22 @@ Kiro sessions (`_TODO_: add P3 session entries below`).
   review of `forecast()` found that shut-in was detected on the whole stage's telemetry, including
   frames after the replay clock. It was replaced by a causal rule: shut-in counts only if the pumps
   are off at the clock, using frames at or before the clock.
-- **P3 (DEBRIEF):** _TODO (teammate, from P3 Kiro sessions): key prompts, adjustments, and decisions
-  when building Phase P3._
+- **P3 (`"do task 28 till 29(finish)"`):** one prompt ran the rest of the plan. Kiro read `tasks.md`,
+  `design.md` and the existing P1/P2 code first, then built in dependency order: the new
+  `TimelineEntry` and `ReportResult` schemas, `build_timeline` in `core/shutin_core/debrief.py`,
+  the report drafter and checker in `agent/shutin_agent/report.py`, the provenance property test,
+  the two API routes (`GET /debrief/timeline`, `POST /medium/report`), generated types, and the
+  DEBRIEF tab (`DebriefPanel`, a small Markdown parser so no dependency was added). From the first
+  prompt to the final summary took about 22 minutes. Decisions in the run: the report is
+  rule-based and takes every number from MCP tool results (seismicity over the whole window and
+  before and after shut-in, replay state at shut-in); entries at the same instant sort key moments
+  first, then traffic-light changes; the route answers 503 when The Medium is not running. The
+  last full run was 205 Python tests and 271 web tests passing, `tsc -b` clean and `check:types`
+  current, and tasks 28.1 to 28.4, 28 and 29 were ticked in `tasks.md`.
+- **P3 follow-ups:** `"Explain what happend in P3"` returned a walk-through of the data flow
+  (timeline, report, API, UI). `"when i run the demos will the P3 feature unlocked ?"` was answered
+  with: yes, the DEBRIEF tab is enabled for everyone with no feature flag, but a backend that was
+  already running has to be restarted to get the new routes.
 
 ### Bugs a hook caught
 
@@ -133,8 +147,15 @@ Kiro sessions (`_TODO_: add P3 session entries below`).
   task 26.4 and after the forecast fix: no findings, `agent/tests` 67 passed. `openapi-types-sync`
   regenerated the web types after the `ForecastResult` schema change (the next `gen:types` reported
   them already up to date). `physics-pbt-guard` recorded no failure.
-- _TODO (teammate, from P3 Kiro sessions): note whether any hook flagged issues during P3, or write
-  "none observed"._
+- **P3: `no-llm-math-guard` caught hardcoded values in the first report draft.** The hook ran
+  when `report.py` was created and made Kiro review it for hardcoded engineering numbers. It
+  removed `(maximum curvature + 0.2)`, a constant that had been written into the report text, in
+  favour of `(maximum curvature method)`, and dropped the year from `(Brisson & Lecampion 2026)`.
+  Two more runs of the hook (after the next edit and after the property test was added) ended
+  with no further changes, and `agent/tests` stayed green.
+- **P3: the other hooks.** `physics-pbt-guard` ran twice while `debrief.py` was being written and
+  recorded no failure. `openapi-types-sync` ran once when the DEBRIEF route and schemas changed,
+  and the later `gen:types` check reported `openapi.json` and `api.d.ts` already up to date.
 
 ### Property tests that failed, then got fixed
 
@@ -145,10 +166,18 @@ Kiro sessions (`_TODO_: add P3 session entries below`).
   cancels badly when `p` is near 1 but outside the `1e-9` window that switches to the log form.
   Fix: rewritten with `log1p`/`expm1`; same formula, no signature change.
 - Properties 1, 4, 7, 17, 18, 22 and P2 monotonicity passed on their first run.
-- _TODO (teammate, from P3 Kiro sessions): add any failing Hypothesis counterexamples from P3 (e.g.
-  report provenance / timeline properties), or state that they passed on the first run._
+- **P3 report provenance, a failing check on the first draft (not a Hypothesis counterexample).**
+  Running three sample drafts through the report's own citation check gave
+  `every_number_cites_tool=False` and `satisfied=False` in all three, with one uncited number:
+  `2022`, from the sentence "Utah FORGE 16A(78)-32 stimulation, April 2022". The code was at fault,
+  not the check. The year was removed from the text, and all three drafts then returned
+  `satisfied=True`.
+- The P3 properties themselves (`test_p3_report_provenance.py`, 3 tests) and the unit tests
+  for `build_timeline` (4) and the DEBRIEF routes (4) all passed on their first run.
 
-### Other bugs found during the sessions (not by Hypothesis)
+\1- **P3: `SyntaxError: f-string expression part cannot include a backslash`** in `report.py` (the
+  clock-offset line built a Unicode minus inside an f-string). Fixed by computing the sign in a
+  variable first.
 
 - **Chart axis in local time.** Headless-Chrome checks against the real API showed the time-series
   axis labelled in the machine's local time (7 h off on a UTC+7 machine) under a "Time (UTC)"
@@ -179,8 +208,16 @@ Facts from the sessions (rewrite or expand with your own comparison):
   pattern for the MCP tool, the generated-types pipeline and the citation key format.
 - Optional property-test tasks were skipped on the first run, so property coverage arrived in a
   later pass.
-- _TODO (author & teammate): your own view — what the spec saved or cost you, where it got in the
-  way, and how P3 compared._
+- P3 ran differently from P1: it was one Vibe-mode chat with Autopilot, started with the prompt
+  `"do task 28 till 29(finish)"`, not the spec task runner with parallel sub-agents. It still worked
+  from the same spec. `tasks.md` gave the scope, `design.md` and the P1/P2 code gave the patterns to
+  copy (the `ToolEnvelope`, the generated types, the citation checker), and the steering files set
+  the rules the hooks enforced. The build took about 22 minutes end to end.
+- What the spec did not cover showed up as small decisions made in the run: same-instant ordering in
+  the timeline, the 503 when The Medium is not running, and which tool results the report should
+  cite. They are recorded in the docstrings and the route's module comment.
+- Both modes ended with the same checks (full test suites, generated-types check, ticked tasks), so
+  the spec and steering gave the P3 work the same guard rails as P1.
 
 ### Not used / not applicable
 
